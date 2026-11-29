@@ -25,7 +25,10 @@ export default function Login() {
     try {
       await login(email.trim().toLowerCase(), password);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Login fail ho gaya');
+            setError(
+        e.response?.data?.message ??
+          `Login fail ho gaya: ${e.message} (server: ${process.env.EXPO_PUBLIC_API_URL})`
+      );
     } finally {
       setLoading(false);
     }

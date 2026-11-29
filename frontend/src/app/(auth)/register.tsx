@@ -28,7 +28,10 @@ export default function Register() {
     try {
       await register(name.trim(), email.trim().toLowerCase(), password);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Sign up fail ho gaya');
+      setError(
+        e.response?.data?.message ??
+          `Sign up fail ho gaya: ${e.message} (server: ${process.env.EXPO_PUBLIC_API_URL})`
+      );
     } finally {
       setLoading(false);
     }
