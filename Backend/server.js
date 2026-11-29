@@ -7,6 +7,8 @@ const authRoutes = require('./routes/authRoutes');
 const itineraryRoutes = require('./routes/ItineraryRoutes')
 const http = require('http');
 const { Server } = require('socket.io');
+const { makeModerate } = require('./services/moderation');
+const { mlCheck } = require('./services/mlClient');
 const jwt = require('jsonwebtoken');
 const Group = require('./models/Group');
 const GroupMessage = require('./models/GroupMessage');
@@ -49,6 +51,7 @@ attachGroupChat(io, {
     }
   },
   saveMessage: (d) => GroupMessage.create(d),
+  moderate: makeModerate({ mlCheck, threshold: 0.8, timeoutMs: 800, failOpen: true }),
 });
 
 app.get('/api/health', (req, res) => {
