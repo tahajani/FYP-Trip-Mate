@@ -51,7 +51,7 @@ attachGroupChat(io, {
     }
   },
   saveMessage: (d) => GroupMessage.create(d),
-  moderate: makeModerate({ mlCheck, threshold: 0.8, timeoutMs: 800, failOpen: true }),
+  moderate: makeModerate({ mlCheck, threshold: 0.85, timeoutMs: 800, failOpen: true }),
 });
 
 app.get('/api/health', (req, res) => {
