@@ -1,13 +1,19 @@
 // GoogleSignInButton.native.tsx  Android/iOS: native Google Sign-In (needs a development build, not Expo Go).
 // The web version stays in GoogleSignInButton.tsx; Expo picks this file on native automatically.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
-import {
-  GoogleSignin,
-  isErrorWithCode,
-  isSuccessResponse,
-  statusCodes,
-} from '@react-native-google-signin/google-signin';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TurboModuleRegistry } from 'react-native';
+
+// No top-level import of the library on purpose: in Expo Go the native module does not exist and the import
+// itself crashes the login screen. We first ASK whether the module exists (get() returns null, it never throws),
+// and only then load the library. Without it the Google button is hidden and email login still works.
+let GS: typeof import('@react-native-google-signin/google-signin') | null = null;
+if (TurboModuleRegistry.get('RNGoogleSignin') != null) {
+  try {
+    GS = require('@react-native-google-signin/google-signin');
+  } catch {
+    GS = null;
+  }
+}
 
 type Props = {
   onIdToken: (idToken: string) => Promise<void>;
@@ -19,17 +25,18 @@ const IOS_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
 let configured = false;
 function configureOnce() {
-  if (configured || !WEB_ID) return;
+  if (configured || !WEB_ID || !GS) return;
   // webClientId on purpose (not the Android id): the idToken's audience is then the web client,
   // which the backend already accepts in GOOGLE_CLIENT_IDS.
-  GoogleSignin.configure({ webClientId: WEB_ID, iosClientId: IOS_ID });
+  GS.GoogleSignin.configure({ webClientId: WEB_ID, iosClientId: IOS_ID });
   configured = true;
 }
 
 export default function GoogleSignInButton({ onIdToken, onError }: Props) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { configureOnce(); }, []);
-  if (!WEB_ID) return null;
+  if (!WEB_ID || !GS) return null; // no web client id, or running in Expo Go
+  const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = GS;
 
   const signIn = async () => {
     setBusy(true);
