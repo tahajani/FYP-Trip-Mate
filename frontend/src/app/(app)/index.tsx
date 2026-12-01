@@ -1,20 +1,38 @@
-import { View, Text, Pressable, ScrollView, StyleSheet, Alert, Platform } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { INTERESTS, PACES } from '../../constants/interests';
 import TripsSection from '../../components/TripsSection';
-import { DESTINATIONS } from '../../constants/destinations';
+import { DESTINATIONS, Destination } from '../../constants/destinations';
+import { fetchDestinations, DestinationSummary } from '../../services/destinations';
 import DestinationCard from '../../components/DestinationCard';
 import HomeSuggestions from '../../components/HomeSuggestions';
 import AssistantDock from '../../components/AssistantDock';
 import { colors } from '../../components/auth-styles';
 
-const notify = (title: string, msg: string) =>
-  Platform.OS === 'web' ? window.alert(`${title}\n${msg}`) : Alert.alert(title, msg);
+// A seeded city that has no hand-written card yet still gets a simple one.
+const genericDestination = (d: DestinationSummary): Destination => ({
+  slug: d.slug, name: d.name, region: 'Pakistan', emoji: '📍', color: '#475569',
+  blurb: `${d.usable} places from OpenStreetMap, ranked for your interests.`, highlights: [], tags: [],
+});
 
 export default function Home() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const [live, setLive] = useState<Record<string, DestinationSummary>>({});
+
+  // real counts and top picks from the seeded OSM places; refreshed when the screen gets focus
+  // (for example after the user edits their interests). The cards still show without them.
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      fetchDestinations()
+        .then((rows) => { if (alive) setLive(Object.fromEntries(rows.map((r) => [r.slug, r]))); })
+        .catch(() => {});
+      return () => { alive = false; };
+    }, [user?.interests?.join(',')])
+  );
 
   if (user && !user.interests?.length) return <Redirect href="/onboarding" />;
   if (!user) return null;
@@ -22,16 +40,18 @@ export default function Home() {
   const firstName = user.name.split(' ')[0];
   const paceLabel = PACES.find((p) => p.key === user.pace)?.label ?? user.pace;
 
-  // Destinations whose tags match the user's interests come first
-  const ranked = DESTINATIONS.map((d) => ({
-    d,
-    match: d.tags.filter((t) => user.interests.includes(t)).length,
-  })).sort((a, b) => b.match - a.match);
+  // Cities with the most places for this user come first; before the live numbers arrive, the tag match decides.
+  const all = [
+    ...DESTINATIONS,
+    ...Object.values(live).filter((l) => !DESTINATIONS.some((d) => d.slug === l.slug)).map(genericDestination),
+  ];
+  const ranked = all
+    .map((d) => ({ d, match: d.tags.filter((t) => user.interests.includes(t)).length, live: live[d.slug] }))
+    .sort((a, b) => (b.live?.forYou ?? -1) - (a.live?.forYou ?? -1) || b.match - a.match);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView style={s.screen} contentContainerStyle={s.content}>
-        {/* Header */}
         <View style={s.header}>
           <View style={s.brandRow}>
             <View style={s.logo}><Text style={{ fontSize: 18 }}>🧭</Text></View>
@@ -42,7 +62,6 @@ export default function Home() {
           </Pressable>
         </View>
 
-        {/* Welcome / profile banner */}
         <View style={s.banner}>
           <Text style={s.hello}>Hi {firstName} 👋</Text>
           <Text style={s.helloSub}>Where to next? Here is what we know about your travel style.</Text>
@@ -64,10 +83,9 @@ export default function Home() {
           </Pressable>
         </View>
 
-        {/* Destinations */}
         <View style={s.sectionHead}>
           <Text style={s.sectionTitle}>Popular Destinations</Text>
-          <Text style={s.sectionSub}>Sorted by how well they match your interests</Text>
+          <Text style={s.sectionSub}>Sorted by how many places match your interests</Text>
         </View>
         <ScrollView
           horizontal
@@ -76,20 +94,19 @@ export default function Home() {
           snapToInterval={286}
           decelerationRate="fast"
         >
-          {ranked.map(({ d, match }) => (
+          {ranked.map(({ d, match, live: l }) => (
             <DestinationCard
               key={d.slug}
               destination={d}
               matchCount={match}
-              onPress={() => notify(d.name, 'Destination details coming soon.')}
+              live={l}
+              onPress={() => router.push(`/destination/${d.slug}` as any)}
             />
           ))}
         </ScrollView>
 
-        {/* Travel companions (seeded and real users) */}
         <HomeSuggestions />
 
-        {/* Your trips */}
         <View style={s.tripsHead}>
           <View style={{ flex: 1 }}>
             <Text style={s.sectionTitle}>Your Trips</Text>
@@ -101,7 +118,6 @@ export default function Home() {
         <TripsSection />
       </ScrollView>
 
-      {/* Floating assistant button (opens the side panel) */}
       <AssistantDock />
     </View>
   );
@@ -110,41 +126,24 @@ export default function Home() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingBottom: 96, width: '100%', maxWidth: 900, alignSelf: 'center' },
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 12,
-  },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 12 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: {
-    width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center',
-  },
+  logo: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   brand: { fontSize: 20, fontWeight: '800', color: colors.text },
   signOut: { paddingVertical: 6, paddingHorizontal: 10 },
   signOutText: { color: colors.muted, fontWeight: '600' },
-
-  banner: {
-    marginHorizontal: 20, marginTop: 8, padding: 18, borderRadius: 20,
-    backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', gap: 8,
-  },
+  banner: { marginHorizontal: 20, marginTop: 8, padding: 18, borderRadius: 20, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', gap: 8 },
   hello: { fontSize: 22, fontWeight: '800', color: colors.text },
   helloSub: { color: colors.muted, fontSize: 14 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  chip: {
-    backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999,
-    borderWidth: 1, borderColor: '#bfdbfe',
-  },
+  chip: { backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: '#bfdbfe' },
   paceChip: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.text },
   editLink: { color: colors.primary, fontWeight: '700', marginTop: 4 },
-
   sectionHead: { paddingHorizontal: 20, marginTop: 28, marginBottom: 12 },
   sectionTitle: { fontSize: 22, fontWeight: '800', color: colors.text },
   sectionSub: { color: colors.muted, fontSize: 13, marginTop: 2 },
   carousel: { paddingHorizontal: 20, gap: 16 },
-
-  tripsHead: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 36, gap: 14,
-  },
+  tripsHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 36, gap: 14 },
   link: { color: colors.primary, fontWeight: '700' },
 });

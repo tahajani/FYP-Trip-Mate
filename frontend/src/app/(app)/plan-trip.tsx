@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import DateField from '../../components/DateField';
@@ -14,6 +14,8 @@ const MAX_DAYS = 14; // same limit as the backend
 export default function PlanTrip() {
   const router = useRouter();
   const { user } = useAuth();
+    // ?region=lahore when coming from a destination screen: that city is pre-selected
+  const { region: regionParam } = useLocalSearchParams<{ region?: string }>();
   const today = useMemo(() => todayLocalISO(), []);
 
   const [regions, setRegions] = useState<Region[]>([]);
@@ -29,7 +31,9 @@ export default function PlanTrip() {
       try {
         const { data } = await api.get('/places/regions');
         setRegions(data);
-        if (data.length) setRegion(data[0].slug);
+        const wanted = data.find((r: Region) => r.slug === regionParam);
+        if (wanted) setRegion(wanted.slug);
+        else if (data.length) setRegion(data[0].slug);
       } catch (e: any) {
         setError(e?.response?.data?.message ?? 'Regions load nahi hue');
       } finally {

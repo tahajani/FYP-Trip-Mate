@@ -1,15 +1,27 @@
 import { View, Text, Pressable, ImageBackground, StyleSheet } from 'react-native';
 import { Destination } from '../constants/destinations';
 import { INTERESTS } from '../constants/interests';
+import type { DestinationSummary } from '../services/destinations';
 import { colors } from './auth-styles';
 
-type Props = { destination: Destination; matchCount: number; onPress: () => void };
+type Props = {
+  destination: Destination;
+  matchCount: number; // how many of the user's interests the city's tags cover
+  live?: DestinationSummary; // real counts from the seeded OSM places (absent while loading or if not seeded)
+  onPress: () => void;
+};
 
-export default function DestinationCard({ destination: d, matchCount, onPress }: Props) {
+export default function DestinationCard({ destination: d, matchCount, live, onPress }: Props) {
+  const picks = live?.topPicks.length ? live.topPicks : d.highlights;
+
   const hero = (
     <View style={s.heroInner}>
       <View style={s.topRow}>
-        {matchCount > 0 ? (
+        {live && live.forYou > 0 ? (
+          <View style={s.badge}>
+            <Text style={s.badgeText}>★ {live.forYou} places for you</Text>
+          </View>
+        ) : matchCount > 0 ? (
           <View style={s.badge}>
             <Text style={s.badgeText}>★ Matches {matchCount} of your interests</Text>
           </View>
@@ -23,7 +35,7 @@ export default function DestinationCard({ destination: d, matchCount, onPress }:
   );
 
   return (
-    <Pressable style={s.card} onPress={onPress}>
+    <Pressable style={({ pressed }) => [s.card, pressed && s.pressed]} onPress={onPress} accessibilityRole="button">
       {d.image ? (
         <ImageBackground source={d.image} style={s.hero} imageStyle={s.heroImage}>
           <View style={s.overlay}>{hero}</View>
@@ -36,7 +48,15 @@ export default function DestinationCard({ destination: d, matchCount, onPress }:
       )}
 
       <View style={s.body}>
-        <Text style={s.blurb} numberOfLines={3}>{d.blurb}</Text>
+        <Text style={s.blurb} numberOfLines={2}>{d.blurb}</Text>
+
+        <View style={s.picks}>
+          <Text style={s.picksTitle}>{live?.topPicks.length ? 'Top picks for you' : 'Highlights'}</Text>
+          {picks.slice(0, 3).map((name, i) => (
+            <Text key={name + i} style={s.pick} numberOfLines={1}>{i + 1}. {name}</Text>
+          ))}
+        </View>
+
         <View style={s.tags}>
           {d.tags.slice(0, 3).map((key) => {
             const i = INTERESTS.find((x) => x.key === key);
@@ -48,7 +68,7 @@ export default function DestinationCard({ destination: d, matchCount, onPress }:
           })}
         </View>
         <View style={s.footer}>
-          <Text style={s.places}>{d.highlights.length} top places</Text>
+          <Text style={s.places}>{live ? `${live.usable} places on the map` : 'Places coming soon'}</Text>
           <Text style={s.explore}>Explore ›</Text>
         </View>
       </View>
@@ -61,7 +81,8 @@ const s = StyleSheet.create({
     width: 270, backgroundColor: '#fff', borderRadius: 22, overflow: 'hidden',
     borderWidth: 1, borderColor: colors.border,
   },
-  hero: { height: 170, justifyContent: 'flex-end' },
+  pressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
+  hero: { height: 150, justifyContent: 'flex-end' },
   heroImage: { resizeMode: 'cover' },
   bigEmoji: { position: 'absolute', right: 16, top: 12, fontSize: 64, opacity: 0.35 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.28)' },
@@ -73,6 +94,9 @@ const s = StyleSheet.create({
   name: { color: '#fff', fontSize: 24, fontWeight: '800' },
   body: { padding: 14, gap: 10 },
   blurb: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  picks: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 10, gap: 3 },
+  picksTitle: { fontSize: 11, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  pick: { fontSize: 13, color: colors.text, fontWeight: '600' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
   tagText: { fontSize: 11, color: colors.text, fontWeight: '600' },
