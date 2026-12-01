@@ -13,7 +13,9 @@ const express = require('express');
 const auth = require('../middleware/auth');
 const Region = require('../models/Region');
 const Poi = require('../models/Poi');
-
+const User = require('../models/User');
+const { loadRegionPois } = require('../services/candidates');
+const { usablePool, summarize, rankPlaces } = require('../services/destinations');
 const router = express.Router();
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -102,6 +104,69 @@ router.get('/regions', auth, async (req, res) => {
     res.json(regions);
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// Region POIs change only when a region is reseeded, so the usable pool is cached for a few minutes.
+const POOL_MS = 5 * 60 * 1000;
+const pools = new Map(); // slug -> { at, pool }
+async function regionPool(slug) {
+  const hit = pools.get(slug);
+  if (hit && Date.now() - hit.at < POOL_MS) return hit.pool;
+  const pool = usablePool(await loadRegionPois(slug));
+  pools.set(slug, { at: Date.now(), pool });
+  return pool;
+}
+
+async function currentUser(req) {
+  const user = await User.findById(String(req.userId)).select('interests pace').lean();
+  return { interests: user?.interests || [], pace: user?.pace || 'moderate' };
+}
+
+// GET /api/places/destinations -> every seeded region with counts and top picks for the user
+router.get('/destinations', auth, async (req, res) => {
+  try {
+    const user = await currentUser(req);
+    const regions = await Region.find({ seeded: true }).select('slug name').lean();
+    const out = [];
+    for (const r of regions) {
+      out.push({ slug: r.slug, name: r.name, ...summarize(user, await regionPool(r.slug)) });
+    }
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/places/regions/:slug/places?filter=&q=&limit=&offset=&summary=1
+router.get('/regions/:slug/places', auth, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').toLowerCase();
+    if (!/^[a-z0-9-]{2,40}$/.test(slug)) return res.status(400).json({ message: 'Invalid region' });
+    const region = await Region.findOne({ slug }).select('slug name seeded').lean();
+    if (!region) return res.status(404).json({ message: 'Region not found' });
+    if (!region.seeded) return res.status(409).json({ message: 'Is shehar ki places abhi load nahi hui' });
+
+    const q = String(req.query.q || '').trim();
+    if (q.length > 100) return res.status(400).json({ message: 'Search 100 characters se chhoti ho' });
+
+    const user = await currentUser(req);
+    const pool = await regionPool(slug);
+    const result = rankPlaces(user, pool, {
+      filter: String(req.query.filter || 'for_you'),
+      q,
+      limit: req.query.limit,
+      offset: req.query.offset,
+    });
+    const withSummary = String(req.query.summary || '') === '1';
+    res.json({
+      region: { slug: region.slug, name: region.name },
+      ...result,
+      ...(withSummary ? { summary: summarize(user, pool) } : {}),
+    });
+  } catch (err) {
+    const bad = /^Unknown filter/.test(err.message);
+    res.status(bad ? 400 : 500).json({ message: err.message });
   }
 });
 

@@ -72,4 +72,4 @@ mongoose.connect(process.env.MONGO_URI)
     console.log('Database connection error:', err);
   });
 
-server.listen(PORT, () => console.log(`Server on http://LOCALHOST:${PORT}`))
+server.listen(PORT, () => console.log(`Server on http://localhost:${PORT}`))
