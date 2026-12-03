@@ -6,11 +6,10 @@ const User = require('../models/User');
 const Itinerary = require('../models/Itinerary');
 const GroupMessage = require('../models/GroupMessage');
 const GroupPoll = require('../models/GroupPoll');
-const { fairnessPollFor, buildCustomPoll, castVote, viewOf } = require('../services/poll');
-const { loadRegionPois } = require('../services/candidates');
-const { generateGroupItinerary } = require('../services/groupItinerary');
-const { validateTripDates } = require('../utils/dates');
-const { invite, accept, decline, leave, joinByCode, HttpError } = require('../services/groupService');
+const { buildCustomPoll, castVote, viewOf } = require('../services/poll');
+const { createGroupTrip, regenerateGroupTrip, deleteGroupTrip, tripSummary } = require('../services/tripStore');
+const { invite, accept, decline, leave, joinByCode, removeMember, renameGroup, HttpError } = require('../services/groupService');
+const Region = require('../models/Region');
 
 const router = express.Router();
 router.use(auth);
@@ -87,6 +86,7 @@ router.get('/', async (req, res) => {
         acceptedCount: count(g, 'accepted'),
         pendingCount: count(g, 'pending'),
         maxMembers: g.maxMembers,
+        hasItinerary: Boolean(g.latestItineraryId),
       }))
     );
   } catch (err) {
@@ -103,6 +103,40 @@ router.get('/:id', async (req, res) => {
     const out = g.toObject();
     if (!isOwner) delete out.inviteCode;
     res.json(out);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// PATCH /api/groups/:id  { name?, regionSlug? }   (owner only)
+// name: rename the group. regionSlug: the city the NEXT itinerary is planned for (earlier trips keep their own city).
+router.patch('/:id', async (req, res) => {
+  try {
+    const g = await load(req);
+    if (String(g.ownerId) !== uid(req)) return res.status(403).json({ message: 'Only the group owner can change the group' });
+    const { name, regionSlug } = req.body || {};
+    if (name === undefined && regionSlug === undefined) return res.status(400).json({ message: 'Send name or regionSlug' });
+    if (name !== undefined) renameGroup(g, uid(req), name);
+    if (regionSlug !== undefined) {
+      const slug = String(regionSlug || '').trim().toLowerCase();
+      const region = await Region.findOne({ slug, seeded: true }).select('_id').lean();
+      if (!region) return res.status(400).json({ message: `Unknown or not loaded city: ${regionSlug}` });
+      g.regionSlug = slug;
+    }
+    await g.save();
+    res.json({ ok: true, name: g.name, regionSlug: g.regionSlug || null });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// POST /api/groups/:id/members/:userId/remove   (owner only) remove a member or cancel a pending invite
+router.post('/:id/members/:userId/remove', async (req, res) => {
+  try {
+    const g = await load(req);
+    const { wasPending } = removeMember(g, uid(req), String(req.params.userId));
+    await g.save();
+    res.json({ ok: true, wasPending, acceptedCount: count(g, 'accepted'), pendingCount: count(g, 'pending') });
   } catch (err) {
     fail(res, err);
   }
@@ -167,49 +201,15 @@ router.post('/:id/leave', async (req, res) => {
 });
 
 // POST /api/groups/:id/itinerary  { startDate, endDate, regionSlug? }   (owner only)
-// Builds the group itinerary from the ACCEPTED members and saves it as the group's latest one.
+// Builds a NEW group itinerary from the ACCEPTED members. It is added to the group's trip list and becomes the latest.
 router.post('/:id/itinerary', async (req, res) => {
   try {
     const g = await load(req);
-    if (String(g.ownerId) !== uid(req)) return res.status(403).json({ message: 'Sirf owner group itinerary bana sakta hai' });
-    const { startDate, endDate, regionSlug: bodyRegion } = req.body || {};
-    let days;
-    try {
-      days = validateTripDates(startDate, endDate, { maxDays: 14 });
-    } catch (e) {
-      return res.status(400).json({ message: e.message });
-    }
-    const regionSlug = g.regionSlug || bodyRegion;
-    if (!regionSlug || typeof regionSlug !== 'string') return res.status(400).json({ message: 'regionSlug is required' });
-
-    const ids = g.members.filter((m) => m.status === 'accepted').map((m) => m.userId);
-    if (ids.length < 2) return res.status(400).json({ message: 'Itinerary ke liye kam az kam 2 accepted members chahiye' });
-    const users = await User.find({ _id: { $in: ids } }).select('name interests pace'); // field names not verified
-    const members = users.map((u) => ({ id: String(u._id), name: u.name, interests: u.interests || [], pace: u.pace }));
-
-    const pois = await loadRegionPois(regionSlug);
-    const result = await generateGroupItinerary({ members, days, pois, regionSlug, ownerId: g.ownerId, groupId: g._id, startDate });
-
-    // these extras are not part of the Itinerary document
-    const { dropped, moved, poolSize, avgVisitUsed, selectedCount, consensusCount, pace, ...toSave } = result;
-    const saved = await Itinerary.create(toSave);
-    g.latestItineraryId = saved._id;
-    g.regionSlug = regionSlug;
-    g.days = days;
-    await g.save();
-    let pollId = null;
-    try {
-      await GroupPoll.updateMany({ groupId: g._id, type: 'fairness', status: 'open' }, { status: 'closed', closedAt: new Date() });
-      const spec = fairnessPollFor(result.satisfaction);
-      if (spec) pollId = (await GroupPoll.create({ groupId: g._id, itineraryId: saved._id, createdBy: null, ...spec }))._id;
-    } catch (e) {
-      console.error('fairness poll:', e.message); // a poll problem must never break itinerary generation
-    }
-    res.status(201).json({ itinerary: saved, satisfaction: result.satisfaction, consensusCount, dropped, moved, pollId });
+    if (String(g.ownerId) !== uid(req)) return res.status(403).json({ message: 'Only the owner can generate a group itinerary' });
+    const { startDate, endDate, regionSlug } = req.body || {};
+    const out = await createGroupTrip(g, { startDate, endDate, regionSlug });
+    res.status(201).json(out);
   } catch (err) {
-    if (!(err instanceof HttpError) && err.name !== 'ValidationError' && /member|days|interests|pace|date/i.test(err.message)) {
-      return res.status(400).json({ message: err.message });
-    }
     fail(res, err);
   }
 });
@@ -218,11 +218,72 @@ router.post('/:id/itinerary', async (req, res) => {
 router.get('/:id/itinerary', async (req, res) => {
   try {
     const g = await load(req);
-    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Pehle invite accept karo' });
-    if (!g.latestItineraryId) return res.status(404).json({ message: 'Abhi koi itinerary nahi bani' });
+    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Accept the invite first' });
+    if (!g.latestItineraryId) return res.status(404).json({ message: 'No itinerary yet' });
     const it = await Itinerary.findById(g.latestItineraryId);
-    if (!it) return res.status(404).json({ message: 'Itinerary nahi mili' });
+    if (!it) return res.status(404).json({ message: 'Itinerary not found' });
     res.json(it);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// ---------- the group's trip list ----------
+
+// loads one itinerary of this group (accepted members only)
+async function loadGroupTrip(req) {
+  const g = await load(req);
+  if (mine(g, uid(req)).status !== 'accepted') throw new HttpError(403, 'Accept the invite first');
+  if (!/^[0-9a-f]{24}$/i.test(String(req.params.itId))) throw new HttpError(400, 'Invalid itinerary id');
+  const it = await Itinerary.findOne({ _id: req.params.itId, groupId: g._id });
+  if (!it) throw new HttpError(404, 'Itinerary not found in this group');
+  return { g, it, isOwner: String(g.ownerId) === uid(req) };
+}
+
+// GET /api/groups/:id/itineraries   every trip of the group, newest first (accepted members only)
+router.get('/:id/itineraries', async (req, res) => {
+  try {
+    const g = await load(req);
+    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Accept the invite first' });
+    const list = await Itinerary.find({ groupId: g._id }).sort({ createdAt: -1 }).lean();
+    res.json({
+      isOwner: String(g.ownerId) === uid(req),
+      latestId: g.latestItineraryId ? String(g.latestItineraryId) : null,
+      trips: list.map((it) => tripSummary(it, g.latestItineraryId)),
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// GET /api/groups/:id/itineraries/:itId   one trip of the group
+router.get('/:id/itineraries/:itId', async (req, res) => {
+  try {
+    const { g, it, isOwner } = await loadGroupTrip(req);
+    res.json({ itinerary: it, isOwner, isLatest: String(g.latestItineraryId) === String(it._id) });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// POST /api/groups/:id/itineraries/:itId/regenerate   (owner only) same dates and region, current members
+router.post('/:id/itineraries/:itId/regenerate', async (req, res) => {
+  try {
+    const { g, it, isOwner } = await loadGroupTrip(req);
+    if (!isOwner) return res.status(403).json({ message: 'Only the owner can regenerate a group itinerary' });
+    res.json(await regenerateGroupTrip(g, it));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// DELETE /api/groups/:id/itineraries/:itId   (owner only)
+router.delete('/:id/itineraries/:itId', async (req, res) => {
+  try {
+    const { g, it, isOwner } = await loadGroupTrip(req);
+    if (!isOwner) return res.status(403).json({ message: 'Only the owner can delete a group itinerary' });
+    const latestId = await deleteGroupTrip(g, it);
+    res.json({ ok: true, latestId: latestId ? String(latestId) : null });
   } catch (err) {
     fail(res, err);
   }
@@ -241,7 +302,10 @@ router.get('/:id/messages', async (req, res) => {
       q.createdAt = { $lt: t };
     }
     const rows = await GroupMessage.find(q).sort({ createdAt: -1 }).limit(limit);
-    res.json(rows.reverse().map((r) => ({ id: r._id, senderId: r.senderId, text: r.text, createdAt: r.createdAt })));
+        res.json(rows.reverse().map((r) => ({
+      id: r._id, senderId: r.senderId, text: r.text, createdAt: r.createdAt,
+      flagged: Boolean(r.moderation && r.moderation.flagged),
+    })));
   } catch (err) {
     fail(res, err);
   }

@@ -10,6 +10,7 @@ const memberSchema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'accepted', 'declined'], default: 'pending' },
   invitedBy: { type: ObjectId, ref: 'User' },
   joinedAt: Date,
+  mutedUntil: { type: Date, default: null }, // chat mute after repeated blocked messages (services/chatMute.js)
 }, { _id: false });
 
 const groupSchema = new mongoose.Schema({
