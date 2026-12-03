@@ -73,4 +73,25 @@ function joinByCode(g, uid) {
   }
 }
 
-module.exports = { HttpError, invite, accept, decline, leave, joinByCode };
+// Owner removes a member (accepted) or cancels an invite (pending). The owner leaves with leave(), not with this.
+// The removed person can be invited again later.
+function removeMember(g, actorId, targetId) {
+  if (!same(g.ownerId, actorId)) throw new HttpError(403, 'Only the group owner can remove members.');
+  if (same(actorId, targetId)) throw new HttpError(400, 'The owner cannot remove themselves. Use "Leave group" instead.');
+  const i = g.members.findIndex((m) => same(m.userId, targetId));
+  if (i < 0 || g.members[i].status === 'declined') throw new HttpError(404, 'This person is not in the group.');
+  const wasPending = g.members[i].status === 'pending';
+  g.members.splice(i, 1);
+  return { wasPending };
+}
+
+// Owner renames the group: 1 to 60 characters.
+function renameGroup(g, actorId, name) {
+  if (!same(g.ownerId, actorId)) throw new HttpError(403, 'Only the group owner can rename the group.');
+  const n = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!n) throw new HttpError(400, 'The group name cannot be empty.');
+  if (n.length > 60) throw new HttpError(400, 'The group name can be at most 60 characters.');
+  g.name = n;
+}
+
+module.exports = { HttpError, invite, accept, decline, leave, joinByCode, removeMember, renameGroup };
