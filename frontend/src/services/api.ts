@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getToken } from './tokenStorage';
+import { API_URL } from './apiUrl';
 
 const api = axios.create({
   baseURL: process.env.EXPO_PUBLIC_API_URL,

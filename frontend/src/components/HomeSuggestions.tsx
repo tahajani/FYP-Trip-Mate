@@ -96,7 +96,9 @@ export default function HomeSuggestions() {
       {list.map((s) => (
         <View key={s.userId} style={st.card}>
           <View style={{ flex: 1 }}>
-            <Text style={st.name}>{s.name}  <Text style={st.score}>{Math.round(s.score * 100)}% match</Text></Text>
+            <TouchableOpacity onPress={() => router.push(`/profile/${s.userId}` as any)}>
+              <Text style={st.name}>{s.name}  <Text style={st.score}>{Math.round(s.score * 100)}% match</Text>  <Text style={st.profileLink}>View profile ›</Text></Text>
+            </TouchableOpacity>
             <Text style={st.muted}>{s.sharedInterests.map(label).join(', ') || 'similar interests'} · {s.pace} pace</Text>
           </View>
           {group ? (
@@ -117,6 +119,7 @@ export default function HomeSuggestions() {
 }
 
 const st = StyleSheet.create({
+  profileLink: { fontSize: 12, color: '#2563eb', fontWeight: '700' },
   wrap: { marginTop: 16, marginHorizontal: 20 },
   title: { fontSize: 18, fontWeight: '700', marginBottom: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#bfdbfe', marginRight: 8, backgroundColor: '#fff' },

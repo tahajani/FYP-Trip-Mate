@@ -134,7 +134,7 @@ export default function GroupsScreen() {
                   <Pressable style={ui.btn} onPress={() => router.push(`/group-chat/${item.id}` as any)}>
                     <Text style={ui.btnText}>Chat</Text>
                   </Pressable>
-                  <Pressable style={ui.btnGhost} onPress={() => router.push(`/group-itinerary/${item.id}` as any)}>
+                  <Pressable style={ui.btnGhost} onPress={() => router.push(`/group-trips/${item.id}` as any)}>
                     <Text style={ui.btnGhostText}>Trip</Text>
                   </Pressable>
                   {item.isOwner && item.pendingCount > 0 && <Text style={ui.badge}>{item.pendingCount} pending</Text>}

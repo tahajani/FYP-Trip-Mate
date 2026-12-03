@@ -57,9 +57,14 @@ export default function Home() {
             <View style={s.logo}><Text style={{ fontSize: 18 }}>🧭</Text></View>
             <Text style={s.brand}>TripMate</Text>
           </View>
-          <Pressable onPress={logout} style={s.signOut}>
-            <Text style={s.signOutText}>Sign out</Text>
-          </Pressable>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable onPress={() => router.push('/profile/me' as any)} style={s.signOut}>
+              <Text style={[s.signOutText, { color: colors.primary }]}>My profile</Text>
+            </Pressable>
+            <Pressable onPress={logout} style={s.signOut}>
+              <Text style={s.signOutText}>Sign out</Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={s.banner}>

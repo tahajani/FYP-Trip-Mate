@@ -129,6 +129,33 @@ export default function ItineraryScreen() {
   }
 };
 
+  // "Best order": the server re-orders the saved places of this day for the least road time
+  // (Held-Karp up to 12 places, Nearest Neighbour + 2-opt above). Editing alone keeps the user's own order.
+  const [orderNote, setOrderNote] = useState<string | null>(null);
+  const optimize = async (dayNo: number) => {
+    setSaving(true);
+    setError(null);
+    setOrderNote(null);
+    try {
+      const { data } = await api.post(`/itineraries/${id}/days/${dayNo}/optimize`);
+      setTrip(data.itinerary);
+      setDays(data.itinerary.days);
+      setEditWarnings(data.warnings ?? []);
+      setDirty(false);
+      setOpenKey(null);
+      const how = data.method === 'held-karp' ? 'exact search' : data.method === 'nn-2opt' ? 'nearest neighbour + 2-opt' : '';
+      setOrderNote(
+        data.changed
+          ? `Day ${dayNo}: travel time ${Math.round(data.beforeMinutes)} → ${Math.round(data.afterMinutes)} min (${how}).`
+          : `Day ${dayNo} is already in the best order (${Math.round(data.afterMinutes)} min of travel).`
+      );
+    } catch (e: any) {
+      setError(e?.response?.data?.message ?? 'Could not optimise the order');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // ---- map + search centre ----
   const markers: MapMarker[] = useMemo(() => {
     const shown = sel === 'all' ? days : days.filter((d) => d.day === sel);
@@ -285,7 +312,15 @@ export default function ItineraryScreen() {
               {dirty && editable ? ' (safar ka waqt save ke baad update hoga)' : ''}
             </Text>
 
-            {editable && (
+            {editable && day.places.length >= 3 && (
+              <Pressable style={[s.act, { alignSelf: 'flex-start', marginTop: 8 }]} onPress={() => optimize(day.day)} disabled={saving || dirty}>
+                <Text style={s.actText}>⇅ Best order (shortest travel){dirty ? ' (save first)' : ''}</Text>
+              </Pressable>
+            )}
+            {orderNote && <Text style={[s.hint, { color: '#15803d' }]}>{orderNote}</Text>}
+
+            {/* a group trip is regenerated as a whole from the group trips list, not one day at a time */}
+            {editable && trip?.type !== 'group' && (
               <Pressable style={[s.act, { alignSelf: 'flex-start', marginTop: 8 }]} onPress={() => regenerate(day.day)} disabled={saving || dirty}>
                 <Text style={s.actText}>↻ Is din ko dobara banao{dirty ? ' (pehle save karo)' : ''}</Text>
               </Pressable>

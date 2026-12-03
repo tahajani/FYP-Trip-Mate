@@ -4,7 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import api from '../../../services/api';
 import LeafletMap from '../../../components/LeafletMap';
 import { MapMarker } from '../../../components/leafletHtml';
-import { errMsg } from '../../../components/ui';
+import { confirmAction, errMsg } from '../../../components/ui';
+import { deleteGroupTrip, fetchGroupTrip, fetchGroupTrips, regenerateGroupTrip, regionName } from '../../../services/groupTrips';
 
 type MemberScore = { userId: string; score: number };
 type Place = {
@@ -15,7 +16,7 @@ type Place = {
 };
 type Day = { day: number; date?: string; places: Place[]; capacityMinutes?: number; visitMinutes?: number; travelMinutes?: number };
 type Sat = { userId: string; avgScore: number; cumSat?: number };
-type Itin = { days: Day[]; satisfaction?: Sat[]; warnings?: string[]; startDate?: string; endDate?: string; travelTimeSource?: string };
+type Itin = { _id: string; regionSlug?: string; days: Day[]; satisfaction?: Sat[]; warnings?: string[]; startDate?: string; endDate?: string; travelTimeSource?: string };
 
 const DAY_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
 const colorOf = (d: number) => DAY_COLORS[(d - 1) % DAY_COLORS.length];
@@ -31,19 +32,27 @@ function Bar({ value, color }: { value: number; color: string }) {
 }
 
 export default function GroupItineraryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // id = group id; itineraryId = which trip of the group (default: the latest one)
+  const { id, itineraryId } = useLocalSearchParams<{ id: string; itineraryId?: string }>();
   const router = useRouter();
   const [it, setIt] = useState<Itin | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [isOwner, setIsOwner] = useState(false);
+  const [tripCount, setTripCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const { data } = await api.get(`/groups/${id}/itinerary`);
-        if (alive) setIt(data);
+        const list = await fetchGroupTrips(String(id));
+        const wanted = itineraryId ? String(itineraryId) : list.latestId ?? list.trips[0]?.id;
+        if (!wanted) throw new Error('No itinerary yet');
+        const one = await fetchGroupTrip(String(id), wanted);
+        if (alive) { setIt(one.itinerary); setIsOwner(one.isOwner); setTripCount(list.trips.length); }
       } catch (e) {
         if (alive) setError(errMsg(e, 'Could not load the itinerary'));
       } finally {
@@ -62,7 +71,33 @@ export default function GroupItineraryScreen() {
       }
     })();
     return () => { alive = false; };
-  }, [id]);
+  }, [id, itineraryId, reloadKey]);
+
+  const regenerate = () =>
+    it && confirmAction('Regenerate trip', 'Build this trip again with the current members? Manual edits will be lost.', async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        await regenerateGroupTrip(String(id), it._id);
+        setReloadKey((k) => k + 1);
+      } catch (e) {
+        setError(errMsg(e, 'Could not regenerate the trip'));
+      } finally {
+        setBusy(false);
+      }
+    });
+
+  const remove = () =>
+    it && confirmAction('Delete trip', 'Delete this trip for everyone in the group?', async () => {
+      setBusy(true);
+      try {
+        await deleteGroupTrip(String(id), it._id);
+        router.replace(`/group-trips/${id}?list=1` as any);
+      } catch (e) {
+        setError(errMsg(e, 'Could not delete the trip'));
+        setBusy(false);
+      }
+    });
 
   const nameOf = (uid?: string | null) => (uid && names[String(uid)]) || 'a member';
 
@@ -83,7 +118,12 @@ export default function GroupItineraryScreen() {
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as any))}>
         <Text style={s.link}>← Back</Text>
       </Pressable>
-      <Text style={s.title}>Group itinerary</Text>
+      <Text style={s.title}>{it?.regionSlug ? `${regionName(it.regionSlug)} group trip` : 'Group itinerary'}</Text>
+      {tripCount > 1 && (
+        <Pressable onPress={() => router.push(`/group-trips/${id}?list=1` as any)}>
+          <Text style={s.link}>All {tripCount} trips of this group ›</Text>
+        </Pressable>
+      )}
     </>
   );
 
@@ -101,6 +141,21 @@ export default function GroupItineraryScreen() {
     <ScrollView contentContainerStyle={s.container}>
       {header}
       {it.startDate && it.endDate && <Text style={s.muted}>{it.startDate} to {it.endDate} · {it.days.length} days</Text>}
+      {error && <Text style={s.warn}>{error}</Text>}
+
+      {isOwner && (
+        <View style={s.actions}>
+          <Pressable style={s.action} onPress={() => router.push(`/itinerary/${it._id}` as any)} disabled={busy}>
+            <Text style={s.actionText}>Edit</Text>
+          </Pressable>
+          <Pressable style={s.action} onPress={regenerate} disabled={busy}>
+            <Text style={s.actionText}>{busy ? 'Working…' : 'Regenerate'}</Text>
+          </Pressable>
+          <Pressable style={[s.action, s.danger]} onPress={remove} disabled={busy}>
+            <Text style={[s.actionText, { color: '#b91c1c' }]}>Delete</Text>
+          </Pressable>
+        </View>
+      )}
 
       {markers.length > 0 && <LeafletMap markers={markers} height={260} />}
       {it.travelTimeSource === 'haversine' && (
@@ -208,6 +263,10 @@ const s = StyleSheet.create({
   scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   scoreName: { width: 90, fontSize: 12, color: '#475569' },
   scoreVal: { width: 38, textAlign: 'right', fontSize: 12, color: '#475569' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 6 },
+  action: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
+  actionText: { fontWeight: '700', color: '#0f172a', fontSize: 13 },
+  danger: { borderColor: '#fecaca' },
   chatBtn: { marginTop: 24, backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   chatBtnText: { color: '#fff', fontWeight: '800' },
 });

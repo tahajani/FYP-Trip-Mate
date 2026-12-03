@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import api from '../services/api';
 import { errMsg, ui } from './ui';
 
@@ -10,6 +10,7 @@ const pretty = (s: string) => s.replace(/_/g, ' ');
 // Compatible companions (TF-IDF >= 0.6) for the group owner, with a one-tap invite.
 export default function SuggestedCompanions({ groupId, disabled, onInvited }: { groupId: string; disabled?: boolean; onInvited: () => void }) {
   const [items, setItems] = useState<Suggestion[]>([]);
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -53,7 +54,9 @@ export default function SuggestedCompanions({ groupId, disabled, onInvited }: { 
       {items.map((s) => (
         <View key={s.userId} style={[ui.card, ui.row, { justifyContent: 'space-between' }]}>
           <View style={{ flex: 1 }}>
-            <Text style={ui.cardTitle}>{s.name || 'Traveler'} · {Math.round(s.score * 100)}% match</Text>
+            <Pressable onPress={() => router.push(`/profile/${s.userId}` as any)}>
+              <Text style={[ui.cardTitle, { textDecorationLine: 'underline' }]}>{s.name || 'Traveler'} · {Math.round(s.score * 100)}% match</Text>
+            </Pressable>
             <Text style={ui.muted}>
               {s.sharedInterests.map(pretty).join(', ')}
               {s.pace ? ` · ${s.pace} pace` : ''}

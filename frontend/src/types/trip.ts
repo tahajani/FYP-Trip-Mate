@@ -22,6 +22,8 @@ export type TripDay = {
 
 export type Trip = {
   _id: string;
+  type?: 'solo' | 'group';
+  groupId?: string | null;
   startDate?: string;
   endDate?: string;
   dayCount?: number;

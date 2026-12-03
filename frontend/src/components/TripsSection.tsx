@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import api from '../services/api';
 import { confirmAction, errMsg, ui } from './ui';
 
-type Trip = { _id: string; regionSlug?: string; dayCount?: number; startDate?: string; type?: string };
+type Trip = { _id: string; regionSlug?: string; dayCount?: number; startDate?: string; type?: string; groupId?: string | null };
 
 const pretty = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Trip');
 
@@ -60,7 +60,13 @@ export default function TripsSection() {
       )}
 
       {trips.map((t) => (
-        <Pressable key={t._id} style={ui.card} onPress={() => router.push(`/itinerary/${t._id}` as any)}>
+        <Pressable
+          key={t._id}
+          style={ui.card}
+          onPress={() =>
+            router.push((t.type === 'group' && t.groupId ? `/group-itinerary/${t.groupId}?itineraryId=${t._id}` : `/itinerary/${t._id}`) as any)
+          }
+        >
           <View style={[ui.row, { justifyContent: 'space-between' }]}>
             <View style={{ flex: 1 }}>
               <Text style={ui.cardTitle}>{pretty(t.regionSlug)}</Text>

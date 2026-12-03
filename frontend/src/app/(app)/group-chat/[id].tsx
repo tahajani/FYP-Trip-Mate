@@ -8,8 +8,12 @@ import { getSocket } from '../../../services/socket';
 import { getAuthToken, userIdFromToken } from '../../../services/authToken';
 import AssistantDock from '../../../components/AssistantDock';
 import GroupPolls from '../../../components/GroupPolls';
+import ChatNotice, { ChatNoticeData } from '../../../components/ChatNotice';
 
-type Msg = { id: string; senderId: string; text: string; createdAt?: string };
+type Msg = { id: string; senderId: string; text: string; createdAt?: string; flagged?: boolean };
+type Ack = { ok: boolean; code?: string; error?: string; label?: string; mutedUntil?: string; flagged?: boolean };
+
+const FLAG_NOTICE_MS = 8000; // the "marked for review" notice hides itself after 8 seconds
 
 export default function GroupChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,7 +25,9 @@ export default function GroupChatScreen() {
   const [groupName, setGroupName] = useState('Group chat');
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ChatNoticeData | null>(null);
+  const [mutedUntil, setMutedUntil] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const listRef = useRef<FlatList<Msg>>(null);
 
   // 1) token, chat history, group name and member names
@@ -36,7 +42,7 @@ export default function GroupChatScreen() {
         setToken(t);
         setMessages(data);
       } catch (e: any) {
-        if (alive) setError(e?.response?.data?.message ?? e?.message ?? 'Could not load the chat');
+        if (alive) setNotice({ kind: 'error', message: e?.response?.data?.message ?? e?.message ?? 'Could not load the chat.' });
       } finally {
         if (alive) setLoading(false);
       }
@@ -65,11 +71,19 @@ export default function GroupChatScreen() {
     if (!token || !id) return;
     const s = getSocket(token);
     const join = () =>
-      s.emit('group:join', { groupId: id }, (r: any) => {
-        if (!r?.ok) setError(r?.error ?? 'Could not join the group room');
+      s.emit('group:join', { groupId: id }, (r: Ack) => {
+        if (!r?.ok) {
+          setNotice(r?.code === 'not_member' ? { kind: 'not_member' } : { kind: 'error', message: r?.error ?? 'Could not join the group chat.' });
+          return;
+        }
+        setNotice((n) => (n?.kind === 'connection' ? null : n)); // back online
+        if (r.mutedUntil) {
+          setMutedUntil(r.mutedUntil);
+          setNotice({ kind: 'muted', mutedUntil: r.mutedUntil });
+        }
       });
     const onMsg = (m: Msg) => setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-    const onFail = () => setError('Could not connect to the server');
+    const onFail = () => setNotice({ kind: 'connection' });
 
     if (s.connected) join();
     s.on('connect', join);
@@ -83,13 +97,58 @@ export default function GroupChatScreen() {
     };
   }, [id, token]);
 
+  // the mute ends on its own: unlock the input when the time has passed
+  useEffect(() => {
+    if (!mutedUntil) return;
+    const ms = new Date(mutedUntil).getTime() - Date.now();
+    const end = () => {
+      setMutedUntil(null);
+      setNotice((n) => (n?.kind === 'muted' || (n?.kind === 'blocked' && n.mutedUntil) ? null : n));
+    };
+    if (ms <= 0) { end(); return; }
+    const t = setTimeout(end, ms);
+    return () => clearTimeout(t);
+  }, [mutedUntil]);
+
+  // the "marked for review" notice is information only, so it hides itself
+  useEffect(() => {
+    if (notice?.kind !== 'flagged') return;
+    const t = setTimeout(() => setNotice((n) => (n?.kind === 'flagged' ? null : n)), FLAG_NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   const send = () => {
     const clean = text.trim();
-    if (!clean || !token) return;
-    setError(null);
-    getSocket(token).emit('group:message', { groupId: id, text: clean }, (r: any) => {
-      if (!r?.ok) setError(r?.error ?? 'Message was not sent');
-      else setText('');
+    if (!clean || !token || sending || mutedUntil) return;
+    setSending(true);
+    getSocket(token).emit('group:message', { groupId: id, text: clean }, (r: Ack) => {
+      setSending(false);
+      if (r?.ok) {
+        setText('');
+        setNotice(r.flagged ? { kind: 'flagged', label: r.label } : null);
+        return;
+      }
+      switch (r?.code) {
+        case 'blocked': // the text stays in the box so the user can change it
+          if (r.mutedUntil) setMutedUntil(r.mutedUntil);
+          setNotice({ kind: 'blocked', label: r.label, mutedUntil: r.mutedUntil ?? null });
+          break;
+        case 'muted':
+          if (r.mutedUntil) setMutedUntil(r.mutedUntil);
+          setNotice({ kind: 'muted', mutedUntil: r.mutedUntil ?? new Date().toISOString() });
+          break;
+        case 'rate_limited':
+          setNotice({ kind: 'rate_limited' });
+          break;
+        case 'too_long':
+          setNotice({ kind: 'too_long' });
+          break;
+        case 'not_member':
+          setNotice({ kind: 'not_member' });
+          break;
+        default:
+          setNotice({ kind: 'error', message: r?.error ?? 'The message was not sent. Try again.' });
+      }
     });
   };
 
@@ -104,13 +163,11 @@ export default function GroupChatScreen() {
 
       <View style={s.headRow}>
         <Text style={s.title} numberOfLines={1}>{groupName}</Text>
-        <Pressable style={s.pillGhost} onPress={() => router.push(`/group-itinerary/${id}` as any)}>
+        <Pressable style={s.pillGhost} onPress={() => router.push(`/group-trips/${id}` as any)}>
           <Text style={s.pillGhostText}>Trip</Text>
         </Pressable>
         <AssistantDock compact groupId={String(id)} />
       </View>
-      {error && <Text style={s.error}>{error}</Text>}
-
       <GroupPolls groupId={String(id)} compact />
 
       <FlatList
@@ -127,23 +184,43 @@ export default function GroupChatScreen() {
             <View style={[s.bubble, mine ? s.mine : s.theirs]}>
               {!mine && <Text style={s.sender}>{names[item.senderId] ?? 'Member'}</Text>}
               <Text style={mine ? s.mineText : s.theirsText}>{item.text}</Text>
+              {mine && item.flagged && <Text style={s.review}>⚑ Under review</Text>}
             </View>
           );
         }}
       />
 
+      {notice && (
+        <ChatNotice
+          notice={notice}
+          onClose={notice.kind === 'muted' ? undefined : () => setNotice(null)}
+          action={
+            notice.kind === 'not_member'
+              ? { label: 'Back to my groups', onPress: () => router.replace('/groups' as any) }
+              : notice.kind === 'connection'
+                ? { label: 'Try again', onPress: () => { if (token) getSocket(token).connect(); } }
+                : undefined
+          }
+        />
+      )}
+
       <View style={s.inputRow}>
         <TextInput
-          style={s.input}
+          style={[s.input, mutedUntil ? s.inputMuted : null, notice?.kind === 'blocked' ? s.inputBlocked : null]}
           value={text}
-          onChangeText={setText}
-          placeholder="Write a message..."
+          onChangeText={(v) => { setText(v); if (notice?.kind === 'blocked' && !notice.mutedUntil) setNotice(null); }}
+          placeholder={mutedUntil ? 'You are muted for now' : 'Write a message...'}
           maxLength={1000}
           onSubmitEditing={send}
           returnKeyType="send"
+          editable={!mutedUntil}
         />
-        <Pressable style={[s.sendBtn, !text.trim() && { opacity: 0.5 }]} onPress={send} disabled={!text.trim()}>
-          <Text style={s.sendText}>Send</Text>
+        <Pressable
+          style={[s.sendBtn, (!text.trim() || sending || !!mutedUntil) && { opacity: 0.5 }]}
+          onPress={send}
+          disabled={!text.trim() || sending || !!mutedUntil}
+        >
+          <Text style={s.sendText}>{sending ? '...' : 'Send'}</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -158,7 +235,9 @@ const s = StyleSheet.create({
   pillGhost: { borderWidth: 1, borderColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   pillGhostText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
   muted: { color: '#64748b', textAlign: 'center', marginTop: 24 },
-  error: { color: '#b91c1c', marginBottom: 6 },
+  review: { marginTop: 4, fontSize: 11, fontWeight: '700', color: '#fde68a' },
+  inputMuted: { backgroundColor: '#f1f5f9', color: '#94a3b8' },
+  inputBlocked: { borderColor: '#fca5a5' },
   bubble: { maxWidth: '80%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 4 },
   mine: { alignSelf: 'flex-end', backgroundColor: '#2563eb' },
   theirs: { alignSelf: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
