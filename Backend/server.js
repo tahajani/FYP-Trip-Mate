@@ -9,6 +9,8 @@ const http = require('http');
 const { Server } = require('socket.io');
 const { makeModerate } = require('./services/moderation');
 const { mlCheck } = require('./services/mlClient');
+const { makeBlockCounter } = require('./services/chatMute');
+const countBlock = makeBlockCounter();
 const jwt = require('jsonwebtoken');
 const Group = require('./models/Group');
 const GroupMessage = require('./models/GroupMessage');
@@ -51,7 +53,20 @@ attachGroupChat(io, {
     }
   },
   saveMessage: (d) => GroupMessage.create(d),
-  moderate: makeModerate({ mlCheck, threshold: 0.85, timeoutMs: 800, failOpen: true }),
+  moderate: makeModerate({ mlCheck, blockAt: 0.85, flagAt: 0.6, timeoutMs: 800, failOpen: true }),
+    getMutedUntil: async (groupId, userId) => {
+    try {
+      const g = await Group.findOne({ _id: groupId, 'members.userId': userId }, { 'members.$': 1 }).lean();
+      return g && g.members[0] ? g.members[0].mutedUntil : null;
+    } catch {
+      return null;
+    }
+  },
+  recordBlock: async (groupId, userId) => {
+    const until = countBlock(String(groupId), String(userId));
+    if (until) await Group.updateOne({ _id: groupId, 'members.userId': userId }, { $set: { 'members.$.mutedUntil': until } });
+    return until;
+  },
 });
 
 app.get('/api/health', (req, res) => {
@@ -72,4 +87,4 @@ mongoose.connect(process.env.MONGO_URI)
     console.log('Database connection error:', err);
   });
 
-server.listen(PORT, () => console.log(`Server on http://localhost:${PORT}`))
+server.listen(PORT, '0.0.0.0', () => console.log(`Server on port ${PORT}`));

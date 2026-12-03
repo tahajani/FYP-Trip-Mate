@@ -31,7 +31,7 @@ function cleanPlace(p, index, dayNo) {
     score: isNum(score) ? score : 0,
     matched: Array.isArray(p.matched) ? p.matched.filter((c) => typeof c === 'string').slice(0, 10) : [],
     // places already in the itinerary keep their source; places added by the user are 'manual'
-    source: p.source === 'solo' || p.source === 'group' ? p.source : 'manual',
+    source: ['solo', 'consensus', 'roundrobin'].includes(p.source) ? p.source : 'manual',
   };
 }
 
@@ -63,6 +63,8 @@ async function recomputeDays(existing, incoming) {
   if (incoming.length !== existing.length) throw new Error('Din ki tadaad badal nahi sakti');
 
   const byDay = new Map(existing.map((d) => [d.day, d]));
+  // group places keep who they were picked for and every member's score when they are moved or reordered
+  const known = new Map(existing.flatMap((d) => d.places || []).filter((p) => p.poiId).map((p) => [String(p.poiId), p]));
   const warnings = [];
   const out = [];
   let source = null;
@@ -80,13 +82,18 @@ async function recomputeDays(existing, incoming) {
     if (s) source = source === 'haversine' || s === 'haversine' ? 'haversine' : s;
     if (warning) warnings.push(`Day ${inc.day}: ${warning}`);
 
-    const placesOut = places.map((p, i) => ({
-      ...p,
-      order: i + 1,
-      travelMinutesFromPrevious: i === 0 ? 0 : round1(legs[i - 1]),
-      selectedFor: null,
-      memberScores: [],
-    }));
+    const placesOut = places.map((p, i) => {
+      const prev = p.poiId && p.source !== 'manual' ? known.get(p.poiId) : null;
+      return {
+        ...p,
+        order: i + 1,
+        travelMinutesFromPrevious: i === 0 ? 0 : round1(legs[i - 1]),
+        selectedFor: prev && prev.selectedFor ? prev.selectedFor : null,
+        memberScores: prev && Array.isArray(prev.memberScores) ? prev.memberScores : [],
+        ...(prev && prev.minScore != null ? { minScore: prev.minScore } : {}),
+        ...(prev && prev.reason ? { reason: prev.reason } : {}),
+      };
+    });
     const visit = placesOut.reduce((sum, p) => sum + p.visitMinutes, 0);
     const travel = round1(placesOut.reduce((sum, p) => sum + p.travelMinutesFromPrevious, 0));
     if (visit + travel > base.capacityMinutes) {
