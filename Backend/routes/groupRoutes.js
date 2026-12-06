@@ -10,6 +10,9 @@ const { buildCustomPoll, castVote, viewOf } = require('../services/poll');
 const { createGroupTrip, regenerateGroupTrip, deleteGroupTrip, tripSummary } = require('../services/tripStore');
 const { invite, accept, decline, leave, joinByCode, removeMember, renameGroup, HttpError } = require('../services/groupService');
 const Region = require('../models/Region');
+const { texts, toWire, postSystemMessage } = require('../services/chatEvents');
+// posts a system message into the group chat (never throws)
+const announce = (req, groupId, text, meta) => postSystemMessage(req.app.get('io'), { groupId, text, meta });
 
 const router = express.Router();
 router.use(auth);
@@ -208,6 +211,8 @@ router.post('/:id/itinerary', async (req, res) => {
     if (String(g.ownerId) !== uid(req)) return res.status(403).json({ message: 'Only the owner can generate a group itinerary' });
     const { startDate, endDate, regionSlug } = req.body || {};
     const out = await createGroupTrip(g, { startDate, endDate, regionSlug });
+    await announce(req, g._id, texts.itineraryCreated(out.itinerary), { type: 'itinerary_created', itineraryId: out.itinerary._id });
+    if (out.pollId) await announceFairnessPoll(req, g._id, out.pollId);
     res.status(201).json(out);
   } catch (err) {
     fail(res, err);
@@ -227,6 +232,16 @@ router.get('/:id/itinerary', async (req, res) => {
     fail(res, err);
   }
 });
+
+// the backend's fairness rule opened a poll: tell the chat
+async function announceFairnessPoll(req, groupId, pollId) {
+  try {
+    const poll = await GroupPoll.findById(pollId).lean();
+    if (poll) await announce(req, groupId, texts.pollOpened(poll), { type: 'poll_opened', pollId });
+  } catch (e) {
+    console.error('poll announce:', e.message);
+  }
+}
 
 // ---------- the group's trip list ----------
 
@@ -271,7 +286,10 @@ router.post('/:id/itineraries/:itId/regenerate', async (req, res) => {
   try {
     const { g, it, isOwner } = await loadGroupTrip(req);
     if (!isOwner) return res.status(403).json({ message: 'Only the owner can regenerate a group itinerary' });
-    res.json(await regenerateGroupTrip(g, it));
+    const out = await regenerateGroupTrip(g, it);
+    await announce(req, g._id, texts.itineraryRegenerated(out.itinerary), { type: 'itinerary_regenerated', itineraryId: out.itinerary._id });
+    if (out.pollId) await announceFairnessPoll(req, g._id, out.pollId);
+    res.json(out);
   } catch (err) {
     fail(res, err);
   }
@@ -283,6 +301,7 @@ router.delete('/:id/itineraries/:itId', async (req, res) => {
     const { g, it, isOwner } = await loadGroupTrip(req);
     if (!isOwner) return res.status(403).json({ message: 'Only the owner can delete a group itinerary' });
     const latestId = await deleteGroupTrip(g, it);
+        await announce(req, g._id, texts.itineraryDeleted(it), { type: 'itinerary_deleted' });
     res.json({ ok: true, latestId: latestId ? String(latestId) : null });
   } catch (err) {
     fail(res, err);
@@ -302,10 +321,7 @@ router.get('/:id/messages', async (req, res) => {
       q.createdAt = { $lt: t };
     }
     const rows = await GroupMessage.find(q).sort({ createdAt: -1 }).limit(limit);
-        res.json(rows.reverse().map((r) => ({
-      id: r._id, senderId: r.senderId, text: r.text, createdAt: r.createdAt,
-      flagged: Boolean(r.moderation && r.moderation.flagged),
-    })));
+    res.json(rows.reverse().map(toWire));
   } catch (err) {
     fail(res, err);
   }
@@ -341,6 +357,7 @@ router.post('/:id/polls', async (req, res) => {
       return res.status(400).json({ message: 'Close an open poll first (3 open polls at most)' });
     }
     const poll = await GroupPoll.create({ groupId: g._id, createdBy: uid(req), ...spec });
+        await announce(req, g._id, texts.pollOpened(poll), { type: 'poll_opened', pollId: poll._id });
     res.status(201).json(viewOf(poll.toObject(), uid(req)));
   } catch (err) {
     fail(res, err);
@@ -377,6 +394,7 @@ router.post('/:id/polls/:pollId/close', async (req, res) => {
       poll.status = 'closed';
       poll.closedAt = new Date();
       await poll.save();
+            await announce(req, g._id, texts.pollClosed(poll.toObject()), { type: 'poll_closed', pollId: poll._id });
     }
     res.json(viewOf(poll.toObject(), uid(req)));
   } catch (err) {

@@ -39,6 +39,8 @@ const io = new Server(server, {
   cors: { origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true }, // restrict in production
 });
 
+app.set('io', io); // routes post poll and itinerary updates into the group chat (services/chatEvents.js)
+
 attachGroupChat(io, {
   // NOT VERIFIED: copy exactly what your middleware/auth.js does (secret name and the id field in the token)
   verifyToken: (token) => {
