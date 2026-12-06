@@ -7,14 +7,15 @@ import { Link } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import AuthField from '../../components/AuthField';
 import GoogleSignInButton from '../../components/GoogleSignInButton';
+import FacebookSignInButton from '../../components/FacebookSignInButton';
 import { authStyles as s } from '../../components/auth-styles';
 
 export default function Login() {
-  const { login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const { login, loginWithGoogle, loginWithFacebook } = useAuth();
 
   const onSubmit = async () => {
     if (!email.trim() || !password) {
@@ -76,6 +77,7 @@ export default function Login() {
           </Pressable>
 
           <GoogleSignInButton onIdToken={loginWithGoogle} onError={setError} />
+          <FacebookSignInButton onAccessToken={loginWithFacebook} onError={setError} />
         </View>
 
         <View style={s.footer}>

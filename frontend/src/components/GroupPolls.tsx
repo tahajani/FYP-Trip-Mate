@@ -10,7 +10,7 @@ type Poll = {
 };
 
 // compact: only open polls and no "new poll" form (used inside the chat screen)
-export default function GroupPolls({ groupId, compact }: { groupId: string; compact?: boolean }) {
+export default function GroupPolls({ groupId, compact, refreshKey = 0 }: { groupId: string; compact?: boolean; refreshKey?: number }) {
   const [polls, setPolls] = useState<Poll[]>([]);
   const [isOwner, setIsOwner] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export default function GroupPolls({ groupId, compact }: { groupId: string; comp
     load();
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, refreshKey]);
 
   const replace = (p: Poll) => setPolls((list) => list.map((x) => (x.id === p.id ? p : x)));
 
