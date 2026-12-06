@@ -4,6 +4,8 @@ const { selectGroupCandidates } = require('./groupScoring');
 const { matchedCategories } = require('./candidates');
 const { getDurationMatrix } = require('./osrm');
 const { kMedoids } = require('./kmedoids');
+const { kMeans } = require('./kmeans');
+const { DAY_CLUSTERING } = require('../config/clustering');
 const { sequenceDay } = require('./sequencing');
 
 const CAPACITY = { relaxed: 270, moderate: 360, fast: 480 }; // [Decided] minutes per day
@@ -53,7 +55,9 @@ async function generateGroupItinerary(input, { getMatrix = getDurationMatrix, op
     return { order: seq.order.map((k) => idxs[k]), total: seq.cost + sum(idxs.map((i) => visit[i])) };
   };
 
-  const dayIdx = kMedoids(D, days);
+    // days: K-Means on Haversine distance (proposal default) or k-medoids on road time (options.clustering = 'road')
+  const clustering = options.clustering || DAY_CLUSTERING;
+  const dayIdx = clustering === 'road' ? kMedoids(D, days) : kMeans(pts, days);
   const plans = dayIdx.map(plan);
   const moved = [];
   const dropped = [];

@@ -30,7 +30,7 @@ describe('road-based days', () => {
       [70, 65, 10, 0],
     ];
     const user = { interests: ['museums_art'], pace: 'fast' };
-    const r = await generateSoloItinerary({ user, days: 2, pois }, { getMatrix: matrixFrom(D) });
+    const r = await generateSoloItinerary({ user, days: 2, pois }, { getMatrix: matrixFrom(D), options: { clustering: 'road' } });
     const dayNames = r.days.map((d) => d.places.map((p) => p.name).sort().join(''));
     expect(dayNames.sort()).toEqual(['AB', 'CD']);
     expect(r.travelTimeSource).toBe('osrm');

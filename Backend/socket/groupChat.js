@@ -16,6 +16,22 @@ function attachGroupChat(io, {
   recordBlock = async () => null, // (groupId, userId) -> Date | null: the end of a mute this block started
 }) {
   const room = (groupId) => `group:${groupId}`;
+    // presence: groupId -> Map(userId -> number of open connections), so a user with two devices stays online
+  const presence = new Map();
+  const onlineOf = (groupId) => [...(presence.get(String(groupId)) || new Map()).keys()];
+  const sendPresence = (groupId) => io.to(room(groupId)).emit('group:presence', { groupId: String(groupId), online: onlineOf(groupId) });
+  function markOnline(groupId, userId) {
+    const g = presence.get(String(groupId)) || new Map();
+    g.set(userId, (g.get(userId) || 0) + 1);
+    presence.set(String(groupId), g);
+  }
+  function markOffline(groupId, userId) {
+    const g = presence.get(String(groupId));
+    if (!g || !g.has(userId)) return;
+    const n = g.get(userId) - 1;
+    if (n > 0) g.set(userId, n); else g.delete(userId);
+    if (g.size === 0) presence.delete(String(groupId));
+  }
 
   // the client connects with io(url, { auth: { token } })
   io.use(async (socket, next) => {
@@ -39,18 +55,38 @@ function attachGroupChat(io, {
       try {
         const groupId = payload && payload.groupId;
         if (!groupId || !(await isAcceptedMember(groupId, userId))) return no(ack, 'not_member', 'You are not a member of this group.');
+                const already = socket.rooms.has(room(groupId));
         await socket.join(room(groupId));
+        if (!already) markOnline(groupId, userId);
+        sendPresence(groupId);
         const mutedUntil = await getMutedUntil(groupId, userId);
-        reply(ack, { ok: true, ...(mutedUntil && new Date(mutedUntil) > new Date() ? { mutedUntil: new Date(mutedUntil).toISOString() } : {}) });
+        reply(ack, {
+          ok: true, online: onlineOf(groupId),
+          ...(mutedUntil && new Date(mutedUntil) > new Date() ? { mutedUntil: new Date(mutedUntil).toISOString() } : {}),
+        });
       } catch {
         no(ack, 'server', 'Something went wrong on the server.');
       }
     });
 
-    socket.on('group:leave', async (payload, ack) => {
+        socket.on('group:leave', async (payload, ack) => {
       const groupId = payload && payload.groupId;
-      if (groupId) await socket.leave(room(groupId));
+      if (groupId && socket.rooms.has(room(groupId))) {
+        await socket.leave(room(groupId));
+        markOffline(groupId, userId);
+        sendPresence(groupId);
+      }
       reply(ack, { ok: true });
+    });
+
+    // closing the app or losing the connection: offline in every group chat this connection had open
+    socket.on('disconnecting', () => {
+      for (const r of socket.rooms) {
+        if (!r.startsWith('group:')) continue;
+        const groupId = r.slice('group:'.length);
+        markOffline(groupId, userId);
+        socket.to(r).emit('group:presence', { groupId, online: onlineOf(groupId) });
+      }
     });
 
     socket.on('group:message', async (payload, ack) => {
@@ -69,6 +105,8 @@ function attachGroupChat(io, {
         // a member may have left (or been removed from) the group after joining the room
         if (!(await isAcceptedMember(groupId, userId))) {
           await socket.leave(room(groupId));
+          markOffline(groupId, userId);
+          sendPresence(groupId);
           return no(ack, 'not_member', 'You are not a member of this group.');
         }
 
@@ -96,7 +134,7 @@ function attachGroupChat(io, {
         const msg = await saveMessage({ groupId, senderId: userId, text: clean, ...(flag ? { moderation: flag } : {}) });
         const out = {
           id: String(msg._id ?? msg.id), groupId: String(groupId), senderId: userId,
-          text: msg.text ?? clean, createdAt: msg.createdAt, flagged: Boolean(flag),
+          text: msg.text ?? clean, createdAt: msg.createdAt, flagged: Boolean(flag),  kind: 'user', meta: null,
         };
         io.to(room(groupId)).emit('group:message', out);
         reply(ack, { ok: true, id: out.id, ...(flag ? { flagged: true, label: flag.label } : {}) });

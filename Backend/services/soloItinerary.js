@@ -4,6 +4,7 @@ const { kMedoids } = require('./kmedoids');
 const { getDurationMatrix } = require('./osrm');
 const { resolveOverflow } = require('./overflow');
 const { DAY_CAPACITY } = require('../config/pace');
+const { DAY_CLUSTERING } = require('../config/clustering');
 const { cleanName } = require('../utils/names');
 const { isValidISODate, addDays } = require('../utils/dates');
 
@@ -44,7 +45,7 @@ async function generateSoloItinerary(
 ) {
   validateInput(user, days, startDate);
   const { getMatrix = getDurationMatrix, options = {} } = deps;
-  const { clustering = 'road', diversify = true, ...overflowOptions } = options;
+    const { clustering = DAY_CLUSTERING, diversify = true, ...overflowOptions } = options;
   const capacityMinutes = DAY_CAPACITY[user.pace];
 
   const base = {
