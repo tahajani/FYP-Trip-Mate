@@ -15,6 +15,18 @@ const groupMessageSchema = new mongoose.Schema(
       itineraryId: { type: ObjectId, ref: 'Itinerary' },
     },
     text: { type: String, required: true, trim: true, maxlength: MAX_TEXT },
+    // set when moderation let the message through but marked it for the admin (flagged = delivered, under review)
+    moderation: {
+      flagged: { type: Boolean, default: false },
+      label: String, // 'abuse' (ML) or 'insult' (directed insult rule)
+      score: Number, // ML probability of abuse, when the ML service answered
+      source: String, // 'ml' | 'rules'
+      // admin review: pending until an admin keeps or removes it
+      decision: { type: String, enum: ['pending', 'kept', 'removed'], default: undefined },
+      reviewedBy: { type: ObjectId, ref: 'User' },
+      reviewedAt: Date,
+    },
+    removed: { type: Boolean, default: false }, // removed by an admin: hidden from the chat history
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

@@ -6,7 +6,7 @@ const Group = require('../models/Group');
 const Itinerary = require('../models/Itinerary');
 const { tripRow, matchBetween, sharedGroupCount } = require('../services/profile');
 
-// Interests aur pace save/update (onboarding screen yahi call karegi)
+// Save or update interests and pace (called by the onboarding screen)
 router.put('/profile', auth, async (req, res) => {
   try {
     const { interests, pace } = req.body;

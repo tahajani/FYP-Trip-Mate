@@ -33,9 +33,9 @@ async function load(req) {
   } catch {
     throw new HttpError(400, 'Invalid id');
   }
-  if (!g) throw new HttpError(404, 'Group nahi mila');
+  if (!g) throw new HttpError(404, 'Group not found.');
   const me = mine(g, uid(req));
-  if (!me || me.status === 'declined') throw new HttpError(403, 'Tum is group ke member nahi ho');
+  if (!me || me.status === 'declined') throw new HttpError(403, 'You are not a member of this group.');
   return g;
 }
 
@@ -65,7 +65,7 @@ router.post('/join', async (req, res) => {
     const code = String((req.body || {}).code || '').trim().toLowerCase();
     if (!code) return res.status(400).json({ message: 'code is required' });
     const g = await Group.findOne({ inviteCode: code });
-    if (!g) return res.status(404).json({ message: 'Ye code galat hai' });
+    if (!g) return res.status(404).json({ message: 'This invite code is not valid.' });
     joinByCode(g, uid(req));
     await g.save();
     res.json({ ok: true, groupId: g._id });
@@ -154,12 +154,12 @@ router.post('/:id/invite', async (req, res) => {
     if (userId) {
       if (!require('mongoose').isObjectIdOrHexString(userId)) return res.status(400).json({ message: 'Invalid userId' });
       target = await User.findById(userId).select('_id');
-      if (!target) return res.status(404).json({ message: 'User nahi mila' });
+      if (!target) return res.status(404).json({ message: 'User not found.' });
     } else {
       const email = String(rawEmail || '').trim().toLowerCase();
       if (!email) return res.status(400).json({ message: 'userId or email is required' });
       target = await User.findOne({ email }).select('_id');
-      if (!target) return res.status(404).json({ message: 'Is email ka koi user nahi mila' });
+      if (!target) return res.status(404).json({ message: 'No user has this email.' });
     }
     invite(g, uid(req), target._id);
     await g.save();
@@ -312,9 +312,9 @@ router.delete('/:id/itineraries/:itId', async (req, res) => {
 router.get('/:id/messages', async (req, res) => {
   try {
     const g = await load(req);
-    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Pehle invite accept karo' });
+    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Accept the invite first.' });
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
-    const q = { groupId: g._id };
+    const q = { groupId: g._id, removed: { $ne: true } }; // messages an admin removed are hidden
     if (req.query.before) {
       const t = new Date(req.query.before);
       if (Number.isNaN(t.getTime())) return res.status(400).json({ message: 'before must be an ISO date' });
@@ -336,7 +336,7 @@ const findPoll = async (g, pollId) => {
 router.get('/:id/polls', async (req, res) => {
   try {
     const g = await load(req);
-    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Pehle invite accept karo' });
+    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Accept the invite first.' });
     const rows = await GroupPoll.find({ groupId: g._id }).sort({ createdAt: -1 }).limit(10).lean();
     const shown = [...rows.filter((p) => p.status === 'open'), ...rows.filter((p) => p.status === 'closed').slice(0, 2)];
     res.json({ isOwner: String(g.ownerId) === uid(req), polls: shown.map((p) => viewOf(p, uid(req))) });
@@ -368,7 +368,7 @@ router.post('/:id/polls', async (req, res) => {
 router.post('/:id/polls/:pollId/vote', async (req, res) => {
   try {
     const g = await load(req);
-    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Pehle invite accept karo' });
+    if (mine(g, uid(req)).status !== 'accepted') return res.status(403).json({ message: 'Accept the invite first.' });
     const poll = await findPoll(g, req.params.pollId);
     if (!poll) return res.status(404).json({ message: 'Poll not found' });
     let out;

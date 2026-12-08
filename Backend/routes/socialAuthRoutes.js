@@ -4,19 +4,20 @@ const { verifyGoogleIdToken, verifyFacebookToken, loginWithProvider } = require(
 
 const router = express.Router();
 
-// authRoutes.js wale signToken ke bilkul same: payload { id }, JWT_SECRET, JWT_EXPIRES_IN
+// same as signToken in authRoutes.js: payload { id }, JWT_SECRET, JWT_EXPIRES_IN
 const signToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 
-// authRoutes.js wale publicUser ke same
+// same as publicUser in authRoutes.js
 const publicUser = (u) => ({
   id: u._id,
   name: u.name,
   email: u.email,
   interests: u.interests,
   pace: u.pace,
+  role: u.role || 'user',
 });
 
 function handler(provider, verify, field) {
@@ -26,7 +27,7 @@ function handler(provider, verify, field) {
       if (!token) return res.status(400).json({ message: `${field} is required` });
       const profile = await verify(token);
       const user = await loginWithProvider(provider, profile);
-      console.log(`${provider} login ok:`, user.email); // DEBUG, baad mein hata dena
+      if (user.suspended) return res.status(403).json({ message: 'Your account is suspended.', code: 'suspended' });
       res.json({ token: signToken(user._id), user: publicUser(user) });
     } catch (err) {
       console.error(`${provider} login failed:`, err.message);

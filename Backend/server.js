@@ -7,6 +7,7 @@ const authRoutes = require('./routes/authRoutes');
 const itineraryRoutes = require('./routes/ItineraryRoutes')
 const http = require('http');
 const { Server } = require('socket.io');
+const User = require('./models/User');
 const { makeModerate } = require('./services/moderation');
 const { mlCheck } = require('./services/mlClient');
 const { makeBlockCounter } = require('./services/chatMute');
@@ -33,6 +34,7 @@ app.use('/api/agent', require('./routes/agentRoutes'));
 app.use('/api/places', require('./routes/placeRoutes'));
 app.use('/api/routes', require('./routes/routeRoutes'));
 app.use('/api/itineraries', itineraryRoutes)
+app.use('/api/admin', require('./routes/adminRoutes'));
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -43,9 +45,11 @@ app.set('io', io); // routes post poll and itinerary updates into the group chat
 
 attachGroupChat(io, {
   // NOT VERIFIED: copy exactly what your middleware/auth.js does (secret name and the id field in the token)
-  verifyToken: (token) => {
+  verifyToken: async (token) => {
     const p = jwt.verify(token, process.env.JWT_SECRET);
-    return p.id || p.userId || p._id;
+    const id = p.id || p.userId || p._id;
+    if (await User.exists({ _id: id, suspended: true })) throw new Error('suspended'); // suspended by an admin
+    return id;
   },
   isAcceptedMember: async (groupId, userId) => {
     try {

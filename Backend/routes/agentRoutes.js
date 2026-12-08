@@ -4,6 +4,7 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const AgentChat = require('../models/AgentChat');
 const { buildTools, runAgent, systemPrompt } = require('../services/agent');
+const { cleanReply } = require('../services/replyFormat');
 const MAX_MSG_CHARS = 6500;      // one message (the user's text or an earlier assistant reply)
 const MAX_HISTORY_CHARS = 24000; // total text sent to the model, older messages are dropped first (keeps it under the LLM token limits)
 const router = express.Router();
@@ -42,7 +43,7 @@ router.post('/chat', async (req, res) => {
     if (limited(String(req.userId))) return res.status(429).json({ message: 'Too many messages, wait a minute' });
 
     const u = await User.findById(req.userId).select('name interests pace').lean(); // field names verified by the matching routes
-    if (!u) return res.status(404).json({ message: 'User nahi mila' });
+    if (!u) return res.status(404).json({ message: 'User not found.' });
     const user = { id: String(u._id), name: u.name, interests: u.interests || [], pace: u.pace };
         // keep the newest messages that fit the budget (always at least the last one)
     const kept = [];
@@ -53,16 +54,17 @@ router.post('/chat', async (req, res) => {
       kept.unshift(clean[i]);
     }
     const impl = buildTools({ user, ctx: { groupId: groupId ? String(groupId) : null } });
-        const out = await runAgent({ messages: kept, impl, system: systemPrompt(user) });
+            const out = await runAgent({ messages: kept, impl, system: systemPrompt(user) });
+    const reply = cleanReply(out.reply).slice(0, 8000) || 'Sorry, I could not answer that. Please try again.';
         // save this exchange for this account (best effort: a failed save must not hide the answer)
     try {
       await AgentChat.updateOne(
         { userId: req.userId },
-        { $push: { messages: { $each: [{ role: 'user', content: clean[clean.length - 1].content }, { role: 'assistant', content: String(out.reply || '').slice(0, 8000) }], $slice: -200 } } },
+        { $push: { messages: { $each: [{ role: 'user', content: clean[clean.length - 1].content }, { role: 'assistant', content: reply }], $slice: -200 } } },
         { upsert: true }
       );
     } catch (e) { console.error('agent save:', e.message); }
-    res.json({ reply: out.reply });
+    res.json({ reply });
   } catch (err) {
     console.error('agent:', err.message);
     res.status(502).json({ message: 'The assistant is unavailable right now' });

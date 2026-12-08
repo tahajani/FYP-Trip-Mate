@@ -11,6 +11,10 @@ const userSchema = new mongoose.Schema({
   facebookId: { type: String, unique: true, sparse: true },
   interests: { type: [{ type: String, enum: CATEGORIES }], default: [] },
   pace: { type: String, enum: ['relaxed', 'moderate', 'fast'], default: 'moderate' },
+  // admin panel: 'admin' can open /api/admin; a suspended user cannot log in or call the API
+  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  suspended: { type: Boolean, default: false },
+  suspendedReason: { type: String, default: '' },
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', userSchema);

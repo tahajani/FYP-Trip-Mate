@@ -14,16 +14,16 @@ const toMember = (u) => ({ id: String(u._id), name: u.name, interests: u.interes
 router.get('/', async (req, res) => {
   try {
     const me = await User.findById(req.userId).select('name interests pace').lean(); // field names not verified
-    if (!me) return res.status(404).json({ message: 'User nahi mila' });
+    if (!me) return res.status(404).json({ message: 'User not found.' });
     if (!Array.isArray(me.interests) || me.interests.length === 0) {
-      return res.status(400).json({ message: 'Pehle apne interests chuno, phir matching chalegi' });
+      return res.status(400).json({ message: 'Choose your interests first to find companions.' });
     }
     const exclude = new Set([String(me._id)]);
     if (req.query.groupId) {
       let g;
       try { g = await Group.findById(String(req.query.groupId)); } catch { return res.status(400).json({ message: 'Invalid groupId' }); }
       const mine = g && g.members.find((m) => String(m.userId) === String(req.userId));
-      if (!g || !mine || mine.status !== 'accepted') return res.status(403).json({ message: 'Tum is group ke member nahi ho' });
+      if (!g || !mine || mine.status !== 'accepted') return res.status(403).json({ message: 'You are not a member of this group.' });
       g.members.filter((m) => m.status !== 'declined').forEach((m) => exclude.add(String(m.userId)));
     }
     const others = await User.find({ _id: { $nin: [...exclude] }, 'interests.0': { $exists: true } })

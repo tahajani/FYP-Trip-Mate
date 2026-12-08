@@ -82,7 +82,7 @@ test('the date of a day and the matched interests of a place survive an edit', a
 
 test('rejects bad input', async () => {
   await expect(recomputeDays(existing, 'x')).rejects.toThrow(/array/);
-  await expect(recomputeDays(existing, [{ day: 1, places: [] }])).rejects.toThrow(/tadaad/);
+  await expect(recomputeDays(existing, [{ day: 1, places: [] }])).rejects.toThrow(/number of days/);
   await expect(
     recomputeDays(existing, [{ day: 1, places: [place('Bad', 999, 73)] }, { day: 2, places: [] }])
   ).rejects.toThrow(/location/);
@@ -91,7 +91,7 @@ test('rejects bad input', async () => {
   ).rejects.toThrow(/name/);
   await expect(
     recomputeDays(existing, [{ day: 1, places: [] }, { day: 9, places: [] }])
-  ).rejects.toThrow(/maujood/);
+  ).rejects.toThrow(/does not exist/);
   const many = Array.from({ length: 21 }, (_, i) => place('P' + i, 33.7, 73.0));
   await expect(recomputeDays(existing, [{ day: 1, places: many }, { day: 2, places: [] }])).rejects.toThrow(/20/);
 });

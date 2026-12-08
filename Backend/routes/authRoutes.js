@@ -11,29 +11,30 @@ const signToken = (id) =>
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 
-// Password kabhi frontend ko wapas nahi jata
+// The password hash is never sent to the frontend
 const publicUser = (u) => ({
   id: u._id,
   name: u.name,
   email: u.email,
   interests: u.interests,
   pace: u.pace,
+  role: u.role || 'user',
 });
 
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
     if (!name || !email || !password) {
-      return res.status(400).json({ message: 'Name, email aur password zaroori hain' });
+      return res.status(400).json({ message: 'Name, email and password are required.' });
     }
     if (password.length < 6) {
-      return res.status(400).json({ message: 'Password kam az kam 6 characters ka ho' });
+      return res.status(400).json({ message: 'The password must be at least 6 characters.' });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
     const exists = await User.findOne({ email: normalizedEmail });
     if (exists) {
-      return res.status(400).json({ message: 'Is email se account pehle se hai' });
+      return res.status(400).json({ message: 'An account with this email already exists.' });
     }
 
     const hashed = await bcrypt.hash(password, 10);
@@ -53,17 +54,17 @@ router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
-      return res.status(400).json({ message: 'Email aur password zaroori hain' });
+      return res.status(400).json({ message: 'Email and password are required.' });
     }
 
-    // Agar User model me password par select:false hai to .select('+password') zaroori hai
+    // the password field is select:false in the User model, so ask for it explicitly
     const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
-    if (!user || !user.password) return res.status(401).json({ message: 'Invalid credentials' });
-    const ok = user && (await bcrypt.compare(password, user.password));
+    const ok = user && user.password && (await bcrypt.compare(password, user.password));
     if (!ok) {
-      // Jaan bujh kar same message: attacker ko pata na chale email sahi tha ya password
-      return res.status(401).json({ message: 'Email ya password galat hai' });
+      // the same message on purpose, so an attacker cannot tell whether the email exists
+      return res.status(401).json({ message: 'Incorrect email or password.' });
     }
+    if (user.suspended) return res.status(403).json({ message: 'Your account is suspended.', code: 'suspended' });
 
     res.json({ token: signToken(user._id), user: publicUser(user) });
   } catch (err) {
@@ -71,7 +72,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// App dobara khulne par session restore ke liye
+// restores the session when the app opens again
 router.get('/me', auth, async (req, res) => {
   try {
     const user = await User.findById(req.userId);

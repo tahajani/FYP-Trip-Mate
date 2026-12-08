@@ -38,7 +38,7 @@ test('worked example: consensus first (min >= 0.5), then round-robin by cumSat',
   near(r.satisfaction.A, 0.45);
   near(r.satisfaction.B, 0.6);
   near(r.satisfaction.C, 0.575);
-  assert.match(r.places[2].reason, /C ki baari/);
+  assert.match(r.places[2].reason, /C's turn/);
 });
 
 test('round-robin tie goes to the earlier member; result is deterministic', () => {
@@ -84,7 +84,7 @@ test('group size is limited to 2..MAX_GROUP_SIZE and fewer places than N gives a
   assert.throws(() => selectGroupCandidates(Array.from({ length: MAX_GROUP_SIZE + 1 }, (_, i) => member('m' + i)), 1, POIS, opts), range);
   const r = selectGroupCandidates([member('A'), member('B')], 1, POIS.slice(0, 2), { scoreFn, poolSizeFn: () => 5 });
   assert.equal(r.places.length, 2);
-  assert.match(r.warnings.join(' '), /Sirf 2 jagah/);
+  assert.match(r.warnings.join(' '), /Only 2 places/);
 });
 
 // ---- group state rules (your Group model: pending / accepted / declined, ownerId, maxMembers, inviteCode) ----

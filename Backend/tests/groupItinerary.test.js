@@ -58,7 +58,7 @@ test('overflow: a tiny capacity moves or drops places, nothing is lost or duplic
   assert.equal(ps.length + r.dropped.length, r.selectedCount);
   assert.ok(r.dropped.every((x) => x.source === 'roundrobin') || ps.every((p) => p.source === 'consensus'), 'a consensus place was dropped while round-robin places stayed');
   for (const d of r.days) assert.ok(d.places.length <= 1 || d.visitMinutes + d.travelMinutes <= 150 + d.places.length);
-  assert.ok(r.warnings.some((w) => /hata di gayi|rakhi gayi/.test(w)));
+  assert.ok(r.warnings.some((w) => /removed from Day|moved from Day/.test(w)));
 });
 
 test('satisfaction: cumSat is the sum and avgScore the mean of the member scores over the places that stayed', async () => {
@@ -129,5 +129,5 @@ test('validation and empty region', async () => {
   assert.ok(r.days.every((d) => d.places.length === 0));
   assert.deepEqual(r.satisfaction, []);
   assert.equal(r.travelTimeSource, undefined);
-  assert.ok(r.warnings.some((w) => /koi jagah nahi/.test(w)));
+  assert.ok(r.warnings.some((w) => /No places/.test(w)));
 });

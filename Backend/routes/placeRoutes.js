@@ -145,7 +145,7 @@ router.get('/regions/:slug/places', auth, async (req, res) => {
     if (!/^[a-z0-9-]{2,40}$/.test(slug)) return res.status(400).json({ message: 'Invalid region' });
     const region = await Region.findOne({ slug }).select('slug name seeded').lean();
     if (!region) return res.status(404).json({ message: 'Region not found' });
-    if (!region.seeded) return res.status(409).json({ message: 'Is shehar ki places abhi load nahi hui' });
+    if (!region.seeded) return res.status(409).json({ message: 'Places for this city are not loaded yet.' });
 
     const q = String(req.query.q || '').trim();
     if (q.length > 100) return res.status(400).json({ message: 'Search 100 characters se chhoti ho' });
@@ -176,10 +176,10 @@ router.get('/search', auth, async (req, res) => {
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
     if (q.length < 2 || q.length > 100) {
-      return res.status(400).json({ message: 'q 2 se 100 characters ka ho' });
+      return res.status(400).json({ message: 'The search text must be 2 to 100 characters.' });
     }
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      return res.status(400).json({ message: 'lat aur lon chahiye' });
+      return res.status(400).json({ message: 'lat and lon are required.' });
     }
 
     const key = `${q.toLowerCase()}|${lat.toFixed(2)}|${lon.toFixed(2)}`;

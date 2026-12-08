@@ -18,7 +18,7 @@ const { loadRegionPois, matchedCategories } = require('../services/candidates');
 
 const router = express.Router();
 
-// tumhara middleware/auth.js req.userId set karta hai
+// middleware/auth.js sets req.userId
 const userIdOf = (req) => String(req.userId);
 
 // POST /api/itineraries/solo   body: { regionSlug, startDate: 'YYYY-MM-DD', endDate: 'YYYY-MM-DD' }
@@ -32,7 +32,7 @@ router.post('/solo', auth, async (req, res) => {
   }
 });
 
-// GET /api/itineraries  (meri itineraries, nayi pehle)
+// GET /api/itineraries  (my itineraries, newest first)
 router.get('/', auth, async (req, res) => {
   try {
     const list = await Itinerary.find({ ownerId: userIdOf(req) })
@@ -49,7 +49,7 @@ router.delete('/:id', auth, async (req, res) => {
     const it = await Itinerary.findById(req.params.id);
     if (!it) return res.status(404).json({ message: 'Not found' });
     if (String(it.ownerId) !== userIdOf(req)) {
-      return res.status(403).json({ message: 'Ye itinerary tumhari nahi hai' });
+      return res.status(403).json({ message: 'This itinerary does not belong to you.' });
     }
     if (it.groupId) {
       const g = await Group.findById(it.groupId);
@@ -70,7 +70,7 @@ router.get('/:id', auth, async (req, res) => {
     const it = await Itinerary.findById(req.params.id);
     if (!it) return res.status(404).json({ message: 'Not found' });
     if (String(it.ownerId) !== userIdOf(req)) {
-      return res.status(403).json({ message: 'Ye itinerary tumhari nahi hai' });
+      return res.status(403).json({ message: 'This itinerary does not belong to you.' });
     }
     res.json(it);
   } catch (err) {
@@ -86,7 +86,7 @@ router.put('/:id/days', auth, async (req, res) => {
     const it = await Itinerary.findById(req.params.id);
     if (!it) return res.status(404).json({ message: 'Not found' });
     if (String(it.ownerId) !== userIdOf(req)) {
-      return res.status(403).json({ message: 'Ye itinerary tumhari nahi hai' });
+      return res.status(403).json({ message: 'This itinerary does not belong to you.' });
     }
 
     const existing = it.days.map((d) => (d.toObject ? d.toObject() : d));
@@ -119,7 +119,7 @@ router.post('/:id/days/:day/regenerate', auth, async (req, res) => {
   try {
     const it = await Itinerary.findById(req.params.id);
     if (!it) return res.status(404).json({ message: 'Not found' });
-    if (String(it.ownerId) !== userIdOf(req)) return res.status(403).json({ message: 'Ye itinerary tumhari nahi hai' });
+    if (String(it.ownerId) !== userIdOf(req)) return res.status(403).json({ message: 'This itinerary does not belong to you.' });
 
     if (it.groupId) {
       return res.status(400).json({ message: 'A single day of a group trip cannot be regenerated. Regenerate the whole trip from the group trips list.' });
@@ -127,19 +127,19 @@ router.post('/:id/days/:day/regenerate', auth, async (req, res) => {
 
     const dayNo = Number(req.params.day);
     const existing = it.days.map((d) => (d.toObject ? d.toObject() : d));
-    if (!existing.some((d) => d.day === dayNo)) return res.status(404).json({ message: 'Is din ka data nahi mila' });
+    if (!existing.some((d) => d.day === dayNo)) return res.status(404).json({ message: 'This day was not found.' });
 
     const regionSlug = it.regionSlug || (req.body || {}).regionSlug; // NOT VERIFIED: does your Itinerary store regionSlug?
     if (!regionSlug) return res.status(400).json({ message: 'regionSlug is required' });
     const user = await User.findById(userIdOf(req)).select('interests pace');
     if (!user || !user.interests || user.interests.length === 0) {
-      return res.status(400).json({ message: 'Pehle onboarding mein interests chuno.' });
+      return res.status(400).json({ message: 'Choose your interests first.' });
     }
 
     const pois = await loadRegionPois(regionSlug);
     const usedIds = existing.flatMap((d) => d.places).map((p) => p.poiId).filter(Boolean);
     const picked = await pickDayPlaces({ interests: user.interests, pace: user.pace }, pois, usedIds);
-    if (picked.places.length === 0) return res.status(409).json({ message: 'Is din ke liye koi nayi jagah nahi mili' });
+    if (picked.places.length === 0) return res.status(409).json({ message: 'No new places were found for this day.' });
 
     const autoSource = (existing.flatMap((d) => d.places).find((p) => p.source && p.source !== 'manual') || {}).source;
     const asPayload = (p) => ({

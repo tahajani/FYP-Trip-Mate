@@ -43,7 +43,7 @@ test('only accepted members can join; a joined member message reaches everybody 
   const s = await start();
   const [a, b, x] = [s.client('tok-u1'), s.client('tok-u2'), s.client('tok-u3')];
   await Promise.all([ready(a), ready(b), ready(x)]);
-  assert.deepEqual(await emit(x, 'group:join', { groupId: 'G1' }), { ok: false, error: 'Tum is group ke member nahi ho' });
+  assert.deepEqual(await emit(x, 'group:join', { groupId: 'G1' }), { ok: false, code: 'not_member', error: 'You are not a member of this group.' });
   assert.equal((await emit(a, 'group:join', { groupId: 'G1' })).ok, true);
   assert.equal((await emit(b, 'group:join', { groupId: 'G1' })).ok, true);
   const gotB = nextMsg(b);
@@ -60,16 +60,18 @@ test('only accepted members can join; a joined member message reaches everybody 
 });
 
 test('rejected: empty, too long, not joined, left the group, rate limit, moderation', async () => {
-  const s = await start({ rate: { windowMs: 10000, max: 2 }, moderate: async (t) => (/gaali/.test(t) ? { allowed: false, reason: 'Aisi baat nahi' } : { allowed: true }) });
+  const s = await start({ rate: { windowMs: 10000, max: 2 }, moderate: async (t) => (/gaali/.test(t) ? { allowed: false, reason: 'Not allowed here' } : { allowed: true }) });
   const a = s.client('tok-u1');
   await ready(a);
-  assert.match((await emit(a, 'group:message', { groupId: 'G1', text: 'hi' })).error, /join/); // not joined yet
+  assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: 'hi' })).code, 'not_joined');
   await emit(a, 'group:join', { groupId: 'G1' });
-  assert.match((await emit(a, 'group:message', { groupId: 'G1', text: '   ' })).error, /Khali/);
+  assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: '   ' })).code, 'empty');
   assert.match((await emit(a, 'group:message', { groupId: 'G1', text: 'x'.repeat(1001) })).error, /1000/);
-  assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: 'gaali' })).error, 'Aisi baat nahi');
+  const blocked = await emit(a, 'group:message', { groupId: 'G1', text: 'gaali' });
+  assert.equal(blocked.code, 'blocked');
+  assert.equal(blocked.error, 'Not allowed here');
   assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: 'one' })).ok, true);
-  assert.match((await emit(a, 'group:message', { groupId: 'G1', text: 'three' })).error, /tez|ruko/); // 2 per window
+  assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: 'three' })).code, 'rate_limited'); // 2 per window
   assert.equal(s.saved.length, 1); // only 'one' was saved; the moderated and the rate-limited ones were not
   await s.stop();
 });
@@ -81,7 +83,48 @@ test('a member removed from the group after joining can no longer send', async (
   await emit(a, 'group:join', { groupId: 'G1' });
   assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: 'one' })).ok, true);
   MEMBERS.G1 = ['u2']; // u1 leaves the group
-  assert.match((await emit(a, 'group:message', { groupId: 'G1', text: 'two' })).error, /member nahi/);
+  assert.equal((await emit(a, 'group:message', { groupId: 'G1', text: 'two' })).code, 'not_member');
   MEMBERS.G1 = ['u1', 'u2'];
+  await s.stop();
+});
+test('flagged messages are delivered with a mark; blocks can start a mute that stops further messages', async () => {
+  let mutedUntil = null;
+  const s = await start({
+    moderate: async (t) => (/gaali/.test(t) ? { allowed: false, action: 'block', label: 'sexual', reason: 'no' }
+      : /bekar/.test(t) ? { allowed: true, action: 'flag', label: 'insult', source: 'rules' } : { allowed: true, action: 'allow' }),
+    getMutedUntil: async () => mutedUntil,
+    recordBlock: async () => { mutedUntil = new Date(Date.now() + 60000); return mutedUntil; },
+  });
+  const a = s.client('tok-u1');
+  await ready(a);
+  await emit(a, 'group:join', { groupId: 'G1' });
+  const got = nextMsg(a);
+  const f = await emit(a, 'group:message', { groupId: 'G1', text: 'tu bekar' });
+  assert.equal(f.ok, true);
+  assert.equal(f.flagged, true);
+  assert.equal((await got).flagged, true);
+  assert.equal(s.saved[0].moderation.flagged, true);
+  const b = await emit(a, 'group:message', { groupId: 'G1', text: 'gaali' });
+  assert.equal(b.code, 'blocked');
+  assert.equal(b.label, 'sexual');
+  assert.ok(b.mutedUntil);
+  const m = await emit(a, 'group:message', { groupId: 'G1', text: 'hello' });
+  assert.equal(m.code, 'muted');
+  assert.equal(s.saved.length, 1);
+  await s.stop();
+});
+
+test('presence: joining and leaving tells everyone who has the chat open', async () => {
+  const s = await start();
+  const [a, b] = [s.client('tok-u1'), s.client('tok-u2')];
+  await Promise.all([ready(a), ready(b)]);
+  const ja = await emit(a, 'group:join', { groupId: 'G1' });
+  assert.deepEqual(ja.online, ['u1']);
+  const seenByA = new Promise((res) => a.on('group:presence', (p) => { if (p.online.length === 2) res(p); }));
+  await emit(b, 'group:join', { groupId: 'G1' });
+  assert.deepEqual((await seenByA).online.sort(), ['u1', 'u2']);
+  const afterLeave = new Promise((res) => a.on('group:presence', (p) => { if (p.online.length === 1) res(p); }));
+  b.close(); // closing the app counts as leaving
+  assert.deepEqual((await afterLeave).online, ['u1']);
   await s.stop();
 });
