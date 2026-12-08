@@ -34,7 +34,7 @@ function selectGroupCandidates(members, days, pois, options = {}) {
   const voters = members.filter((m) => Array.isArray(m.interests) && m.interests.length > 0);
   members
     .filter((m) => !voters.includes(m))
-    .forEach((m) => warnings.push(`${m.name || m.id} ne interests nahi chune, is liye uski pasand score me shamil nahi.`));
+    .forEach((m) => warnings.push(`${m.name || m.id} has not chosen interests, so their preferences are not part of the score.`));
   if (voters.length === 0) throw new Error('No member has chosen interests');
   voters.forEach((v) => {
     if (!PACES.includes(v.pace)) throw new Error(`Member ${v.id} has an invalid pace`);
@@ -89,7 +89,7 @@ function selectGroupCandidates(members, days, pois, options = {}) {
     taken.add(best.p);
     best.s.forEach((x, i) => { cumSat[i] += x; });
   }
-  if (picked.length < N) warnings.push(`Sirf ${picked.length} jagah mili, zaroorat ${N} thi.`);
+  if (picked.length < N) warnings.push(`Only ${picked.length} places were found; ${N} were needed.`);
 
   const nameOf = (id) => (voters.find((m) => m.id === id) || {}).name || id;
   const places = picked.map((r) => ({
@@ -100,8 +100,8 @@ function selectGroupCandidates(members, days, pois, options = {}) {
     selectedFor: r.selectedFor,
     memberScores: Object.fromEntries(voters.map((m, i) => [m.id, r3(r.s[i])])),
     reason: r.source === 'consensus'
-      ? `Sab ko pasand (sabse kam score ${r3(r.min)})`
-      : `${nameOf(r.selectedFor)} ki baari (uski satisfaction sabse kam thi)`,
+      ? `Liked by everyone (lowest score ${r3(r.min)})`
+      : `${nameOf(r.selectedFor)}'s turn (lowest satisfaction so far)`,
   }));
   const satisfaction = Object.fromEntries(voters.map((m, i) => [m.id, picked.length ? r3(mean(picked.map((r) => r.s[i]))) : 0]));
   return { places, poolSize: N, avgVisitUsed, pace, satisfaction, consensusCount, warnings };

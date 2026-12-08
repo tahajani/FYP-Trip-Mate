@@ -14,12 +14,12 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 function cleanPlace(p, index, dayNo) {
   if (!p || typeof p.name !== 'string' || !p.name.trim()) {
-    throw new Error(`Day ${dayNo}: place ${index + 1} ka name nahi hai`);
+    throw new Error(`Day ${dayNo}: place ${index + 1} has no name`);
   }
   const lat = Number(p.location && p.location.lat);
   const lon = Number(p.location && p.location.lon);
   if (!isNum(lat) || !isNum(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-    throw new Error(`Day ${dayNo}: "${p.name}" ki location galat hai`);
+    throw new Error(`Day ${dayNo}: "${p.name}" has an invalid location`);
   }
   const score = Number(p.score);
   return {
@@ -59,8 +59,8 @@ async function legMinutes(places) {
 
 // existing: the saved days (plain objects). incoming: [{ day, places: [...] }] from the client.
 async function recomputeDays(existing, incoming) {
-  if (!Array.isArray(incoming)) throw new Error('days array chahiye');
-  if (incoming.length !== existing.length) throw new Error('Din ki tadaad badal nahi sakti');
+  if (!Array.isArray(incoming)) throw new Error('days must be an array');
+  if (incoming.length !== existing.length) throw new Error('The number of days cannot change');
 
   const byDay = new Map(existing.map((d) => [d.day, d]));
   // group places keep who they were picked for and every member's score when they are moved or reordered
@@ -71,10 +71,10 @@ async function recomputeDays(existing, incoming) {
 
   for (const inc of incoming) {
     const base = byDay.get(inc.day);
-    if (!base) throw new Error(`Day ${inc.day} maujood nahi hai`);
+    if (!base) throw new Error(`Day ${inc.day} does not exist`);
     const raw = Array.isArray(inc.places) ? inc.places : [];
     if (raw.length > MAX_PLACES_PER_DAY) {
-      throw new Error(`Day ${inc.day}: ek din mein ${MAX_PLACES_PER_DAY} se zyada places nahi ho sakti`);
+      throw new Error(`Day ${inc.day}: a day can have at most ${MAX_PLACES_PER_DAY} places`);
     }
 
     const places = raw.map((p, i) => cleanPlace(p, i, inc.day));
@@ -98,7 +98,7 @@ async function recomputeDays(existing, incoming) {
     const travel = round1(placesOut.reduce((sum, p) => sum + p.travelMinutesFromPrevious, 0));
     if (visit + travel > base.capacityMinutes) {
       warnings.push(
-        `Day ${inc.day}: ${Math.round(visit + travel)} min hai, capacity ${base.capacityMinutes} min se zyada`
+        `Day ${inc.day}: ${Math.round(visit + travel)} min is more than the ${base.capacityMinutes} min capacity`
       );
     }
     out.push({

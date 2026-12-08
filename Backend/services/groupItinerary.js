@@ -33,7 +33,7 @@ async function generateGroupItinerary(input, { getMatrix = getDurationMatrix, op
     selectedCount: sel.places.length, moved: [], dropped: [],
   };
   if (sel.places.length === 0) {
-    warnings.push('Is region me group ke liye koi jagah nahi mili.');
+    warnings.push('No places were found in this region for the group.');
     return {
       ...base, days: Array.from({ length: days }, (_, d) => emptyDay(d, startDate, capacity)),
       warnings, satisfaction: [], consensusCount: 0, // no travelTimeSource: the schema only allows 'osrm' | 'haversine'
@@ -100,18 +100,18 @@ async function generateGroupItinerary(input, { getMatrix = getDurationMatrix, op
         dayIdx[best.e] = [...dayIdx[best.e], v];
         plans[best.e] = best.cand;
         moved.push({ name, fromDay: d + 1, toDay: best.e + 1 });
-        warnings.push(`${name} Din ${d + 1} me time kam tha, isliye Din ${best.e + 1} me rakhi gayi.`);
+        warnings.push(`${name} moved from Day ${d + 1} to Day ${best.e + 1} because Day ${d + 1} was full.`);
       } else {
         alive.delete(v);
         dropped.push({ name, day: d + 1, source: items[v].source, selectedFor: items[v].selectedFor });
-        warnings.push(`${name} Din ${d + 1} me time na hone ki wajah se hata di gayi.`);
+        warnings.push(`${name} removed from Day ${d + 1} because there was no time left.`);
       }
     }
   }
 
   const outDays = plans.map((p, d) => {
     if (p.order.length === 0) {
-      warnings.push(`Din ${d + 1} ke liye koi jagah nahi bachi.`);
+      warnings.push(`No places left for Day ${d + 1}.`);
       return emptyDay(d, startDate, capacity);
     }
     const places = p.order.map((i, k) => {
