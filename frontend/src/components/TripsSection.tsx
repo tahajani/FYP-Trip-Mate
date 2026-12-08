@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import api from '../services/api';
 import { confirmAction, errMsg, ui } from './ui';
+import { cityImage, cityInfo } from '../constants/destinations';
 
 type Trip = { _id: string; regionSlug?: string; dayCount?: number; startDate?: string; type?: string; groupId?: string | null };
 
@@ -18,7 +19,6 @@ export default function TripsSection() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      // NOT VERIFIED: use the same call that my-trips.tsx makes today (path and response shape)
       const { data } = await api.get('/itineraries');
       setTrips(Array.isArray(data) ? data : data?.itineraries ?? []);
     } catch (e) {
@@ -67,7 +67,14 @@ export default function TripsSection() {
             router.push((t.type === 'group' && t.groupId ? `/group-itinerary/${t.groupId}?itineraryId=${t._id}` : `/itinerary/${t._id}`) as any)
           }
         >
-          <View style={[ui.row, { justifyContent: 'space-between' }]}>
+          <View style={[ui.row, { justifyContent: 'space-between', gap: 12 }]}>
+            {cityImage(t.regionSlug) ? (
+              <Image source={cityImage(t.regionSlug)!} style={{ width: 56, height: 56, borderRadius: 14 }} />
+            ) : (
+              <View style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: cityInfo(t.regionSlug)?.color ?? '#e7e5e4', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: 24 }}>{cityInfo(t.regionSlug)?.emoji ?? '📍'}</Text>
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Text style={ui.cardTitle}>{pretty(t.regionSlug)}</Text>
               <Text style={ui.muted}>

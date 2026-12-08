@@ -269,7 +269,7 @@ export default function GroupDetailScreen() {
                 onPress={() => setRegion(r.slug)}
                 style={{
                   paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1,
-                  borderColor: region === r.slug ? '#2563eb' : '#cbd5e1', backgroundColor: region === r.slug ? '#2563eb' : '#fff',
+                  borderColor: region === r.slug ? '#0f766e' : '#cbd5e1', backgroundColor: region === r.slug ? '#0f766e' : '#fff',
                 }}
               >
                 <Text style={{ fontWeight: '600', color: region === r.slug ? '#fff' : '#0f172a' }}>{r.name ?? r.slug}</Text>

@@ -2,7 +2,7 @@
 // Filter by "For you" / "All" / one category, search by name, see the list or a map, then plan a trip there.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, ImageBackground, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../../context/AuthContext';
@@ -107,12 +107,22 @@ export default function DestinationScreen() {
         </Pressable>
 
         {/* Hero */}
-        <View style={[s.hero, { backgroundColor: info?.color ?? colors.primary }]}>
-          <Text style={s.heroEmoji}>{info?.emoji ?? '📍'}</Text>
-          {info && <Text style={s.heroRegion}>{info.region.toUpperCase()}</Text>}
-          <Text style={s.heroName}>{cityName}</Text>
-          {info && <Text style={s.heroBlurb}>{info.blurb}</Text>}
-        </View>
+        {info?.image ? (
+          <ImageBackground resizeMode="cover" source={info.image} style={s.heroPhoto} imageStyle={s.heroPhotoImg}>
+            <View style={s.heroShade}>
+              <Text style={s.heroRegion}>{info.region.toUpperCase()}</Text>
+              <Text style={s.heroName}>{cityName}</Text>
+              <Text style={s.heroBlurb}>{info.blurb}</Text>
+            </View>
+          </ImageBackground>
+        ) : (
+          <View style={[s.hero, { backgroundColor: info?.color ?? colors.primary }]}>
+            <Text style={s.heroEmoji}>{info?.emoji ?? '📍'}</Text>
+            {info && <Text style={s.heroRegion}>{info.region.toUpperCase()}</Text>}
+            <Text style={s.heroName}>{cityName}</Text>
+            {info && <Text style={s.heroBlurb}>{info.blurb}</Text>}
+          </View>
+        )}
 
         {/* Stats */}
         {summary && (
@@ -229,6 +239,9 @@ const s = StyleSheet.create({
   backText: { color: colors.primary, fontWeight: '700' },
 
   hero: { borderRadius: 22, padding: 20, gap: 4, overflow: 'hidden' },
+  heroPhoto: { height: 260, borderRadius: 24, overflow: 'hidden' },
+  heroPhotoImg: { width: '100%', height: '100%' },
+  heroShade: { flex: 1, justifyContent: 'flex-end', padding: 20, gap: 4, backgroundColor: 'rgba(15,23,42,0.45)' },
   heroEmoji: { position: 'absolute', right: 16, top: 10, fontSize: 64, opacity: 0.3 },
   heroRegion: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
   heroName: { color: '#fff', fontSize: 30, fontWeight: '800' },

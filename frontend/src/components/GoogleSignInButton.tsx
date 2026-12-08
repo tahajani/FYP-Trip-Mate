@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 
@@ -10,30 +10,16 @@ type Props = {
   onError?: (message: string) => void;
 };
 
-// EXPO_PUBLIC_* must be written out in full so Expo can inline them at build time.
-const WEB_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
-const ANDROID_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
-const IOS_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-
-function clientIdForPlatform(): string | undefined {
-  if (Platform.OS === 'android') return ANDROID_ID;
-  if (Platform.OS === 'ios') return IOS_ID;
-  return WEB_ID;
-}
-
-// The Google hook throws when this platform has no client id, so the check must happen BEFORE the hook runs.
-export default function GoogleSignInButton(props: Props) {
-  if (!clientIdForPlatform()) return null; // no Google button on this platform; email login still works
-  return <GoogleSignInInner {...props} />;
-}
-
-function GoogleSignInInner({ onIdToken, onError }: Props) {
+export default function GoogleSignInButton({ onIdToken, onError }: Props) {
   const [busy, setBusy] = useState(false);
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    webClientId: WEB_ID,
-    androidClientId: ANDROID_ID,
-    iosClientId: IOS_ID,
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
   });
+
+  // this redirectUri must match an "Authorized redirect URI" in the Google Cloud Console exactly
+  console.log('redirectUri:', request?.redirectUri);
+  console.log('google response:', response);
 
   useEffect(() => {
     if (!response) return;

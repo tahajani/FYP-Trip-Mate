@@ -29,7 +29,7 @@ export default function MyTripsScreen() {
       const { data } = await api.get('/itineraries'); // newest first
       setTrips(data);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Trips load nahi huin');
+      setError(e?.response?.data?.message ?? 'Could not load your trips');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -51,16 +51,16 @@ export default function MyTripsScreen() {
       await api.delete(`/itineraries/${tripId}`);
       setTrips((prev) => prev.filter((t) => t._id !== tripId));
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Delete nahi hui');
+      setError(e?.response?.data?.message ?? 'Could not delete the trip');
     } finally {
       setDeletingId(null);
     }
   };
   if (Platform.OS === 'web') {
-    if (window.confirm('Ye trip hamesha ke liye delete ho jayegi. Pakka?')) doDelete();
+    if (window.confirm('Delete this trip permanently?')) doDelete();
   } else {
-    Alert.alert('Trip delete karo?', 'Ye wapas nahi aayegi.', [
-      { text: 'Nahi', style: 'cancel' },
+    Alert.alert('Delete trip?', 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: doDelete },
     ]);
   }
@@ -71,7 +71,7 @@ export default function MyTripsScreen() {
   return (
     <View style={s.container}>
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-        <Text style={s.link}>← Wapas</Text>
+        <Text style={s.link}>← Back</Text>
       </Pressable>
       <Text style={s.title}>Meri trips</Text>
       {error && <Text style={s.error}>{error}</Text>}
@@ -85,9 +85,9 @@ export default function MyTripsScreen() {
   <View style={{ marginTop: 40, alignItems: 'center' }}>
     {!error && (
       <>
-        <Text style={s.muted}>Abhi koi trip nahi hai.</Text>
+        <Text style={s.muted}>You have no trips yet.</Text>
         <Pressable style={s.cta} onPress={() => router.push('/plan-trip' as any)}>
-          <Text style={s.ctaText}>Nayi trip banao</Text>
+          <Text style={s.ctaText}>Plan a new trip</Text>
         </Pressable>
       </>
     )}
@@ -98,21 +98,21 @@ export default function MyTripsScreen() {
           const places = item.days.reduce((a, d) => a + d.places.length, 0);
           const title =
             item.startDate && item.endDate
-              ? `${formatDay(item.startDate)} se ${formatDay(item.endDate)}`
-              : `${dayCount} din ki trip`;
+              ? `${formatDay(item.startDate)} – ${formatDay(item.endDate)}`
+              : `${dayCount}-day trip`;
           return (
             <Pressable style={s.card} onPress={() => router.push(`/itinerary/${item._id}` as any)}>
               <View style={{ flex: 1 }}>
                 <Text style={s.cardTitle}>{title}</Text>
                 <Text style={s.meta}>
-                  {dayCount} din · {places} jagah
+                  {dayCount} days · {places} places
                   {item.regionSlug ? ` · ${item.regionSlug}` : ''}
                 </Text>
               </View>
               {item.travelTimeSource === 'osrm' ? (
-                <Text style={[s.badge, s.badgeOk]}>Sadak</Text>
+                <Text style={[s.badge, s.badgeOk]}>Road times</Text>
               ) : item.travelTimeSource === 'haversine' ? (
-                <Text style={[s.badge, s.badgeWarn]}>Andaza</Text>
+                <Text style={[s.badge, s.badgeWarn]}>Estimated</Text>
               ) : null}
               <Pressable onPress={() => confirmDelete(item._id)} disabled={deletingId === item._id} hitSlop={8}>
                 <Text style={s.delText}>{deletingId === item._id ? '...' : 'Delete'}</Text>
@@ -124,7 +124,7 @@ export default function MyTripsScreen() {
 
       {trips.length > 0 && (
         <Pressable style={s.cta} onPress={() => router.push('/plan-trip' as any)}>
-          <Text style={s.ctaText}>+ Nayi trip</Text>
+          <Text style={s.ctaText}>+ New trip</Text>
         </Pressable>
       )}
     </View>
@@ -133,7 +133,7 @@ export default function MyTripsScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, padding: 20, paddingTop: 48, backgroundColor: '#f8fafc' },
-  link: { color: '#2563eb', fontWeight: '600' },
+  link: { color: '#0f766e', fontWeight: '600' },
   title: { fontSize: 26, fontWeight: '800', color: '#0f172a', marginTop: 12, marginBottom: 12 },
   muted: { color: '#64748b' },
   error: { color: '#b91c1c', marginBottom: 8 },
@@ -144,6 +144,6 @@ const s = StyleSheet.create({
   badgeOk: { backgroundColor: '#dcfce7', color: '#15803d' },
   badgeWarn: { backgroundColor: '#fef3c7', color: '#92400e' },
   delText: { color: '#b91c1c', fontWeight: '700', fontSize: 12 },
-  cta: { backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center', marginTop: 16 },
+  cta: { backgroundColor: '#0f766e', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center', marginTop: 16 },
   ctaText: { color: '#fff', fontWeight: '800' },
 });

@@ -7,14 +7,14 @@ const api = axios.create({
   timeout: 15000,
 });
 
-// Har request me token automatically lag jata hai
+// Every request carries the token automatically
 api.interceptors.request.use(async (config) => {
   const token = await getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// Token expire/invalid ho (401) to AuthContext ko logout karne ko kehte hain
+// On 401 (expired or invalid token) or a suspended account, AuthContext logs the user out
 let onUnauthorized: (() => void) | null = null;
 export const setOnUnauthorized = (fn: () => void) => {
   onUnauthorized = fn;
@@ -23,7 +23,8 @@ export const setOnUnauthorized = (fn: () => void) => {
 api.interceptors.response.use(
   (res) => res,
   (error) => {
-    if (error.response?.status === 401) onUnauthorized?.();
+    const r = error.response;
+    if (r?.status === 401 || (r?.status === 403 && r.data?.code === 'suspended')) onUnauthorized?.();
     return Promise.reject(error);
   }
 );

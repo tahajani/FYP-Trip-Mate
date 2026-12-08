@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { INTERESTS, PACES } from '../../constants/interests';
@@ -9,7 +9,7 @@ import { fetchDestinations, DestinationSummary } from '../../services/destinatio
 import DestinationCard from '../../components/DestinationCard';
 import HomeSuggestions from '../../components/HomeSuggestions';
 import AssistantDock from '../../components/AssistantDock';
-import { colors } from '../../components/auth-styles';
+import { colors, shadow } from '../../components/auth-styles';
 
 // A seeded city that has no hand-written card yet still gets a simple one.
 const genericDestination = (d: DestinationSummary): Destination => ({
@@ -48,28 +48,67 @@ export default function Home() {
   const ranked = all
     .map((d) => ({ d, match: d.tags.filter((t) => user.interests.includes(t)).length, live: live[d.slug] }))
     .sort((a, b) => (b.live?.forYou ?? -1) - (a.live?.forYou ?? -1) || b.match - a.match);
+  const featured = ranked.find((r) => r.d.image)?.d ?? DESTINATIONS[1];
+
+  const actions = [
+    { icon: '🗺️', label: 'Plan a trip', to: '/plan-trip' },
+    { icon: '🧳', label: 'My trips', to: '/my-trips' },
+    { icon: '👥', label: 'Groups', to: '/groups' },
+    { icon: '👤', label: 'Profile', to: '/profile/me' },
+    ...(user.role === 'admin' ? [{ icon: '🛡️', label: 'Admin', to: '/admin' }] : []),
+  ];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView style={s.screen} contentContainerStyle={s.content}>
-        <View style={s.header}>
-          <View style={s.brandRow}>
-            <View style={s.logo}><Text style={{ fontSize: 18 }}>🧭</Text></View>
-            <Text style={s.brand}>TripMate</Text>
+        {/* Photo hero: the city that fits this user best */}
+        <ImageBackground resizeMode="cover" source={featured.image!} style={s.hero} imageStyle={s.heroImage}>
+          <View style={s.heroShade}>
+            <View style={s.topBar}>
+              <View style={s.brandRow}>
+                <View style={s.logo}><Text style={{ fontSize: 18 }}>🧭</Text></View>
+                <Text style={s.brand}>TripMate</Text>
+              </View>
+              <Pressable onPress={logout} style={s.signOut} accessibilityRole="button">
+                <Text style={s.signOutText}>Sign out</Text>
+              </Pressable>
+            </View>
+
+            <View>
+              <Text style={s.hello}>Hi {firstName} 👋</Text>
+              <Text style={s.heroTitle}>Where to next?</Text>
+              <Pressable
+                style={({ pressed }) => [s.heroCta, pressed && { opacity: 0.9 }]}
+                onPress={() => router.push(`/destination/${featured.slug}` as any)}
+              >
+                <Text style={s.heroCtaText}>Explore {featured.name} ›</Text>
+              </Pressable>
+            </View>
           </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable onPress={() => router.push('/profile/me' as any)} style={s.signOut}>
-              <Text style={[s.signOutText, { color: colors.primary }]}>My profile</Text>
+        </ImageBackground>
+
+        {/* Quick actions */}
+        <View style={s.actions}>
+          {actions.map((a) => (
+            <Pressable
+              key={a.to}
+              style={({ pressed }) => [s.action, pressed && { transform: [{ scale: 0.97 }] }]}
+              onPress={() => router.push(a.to as any)}
+            >
+              <View style={s.actionIcon}><Text style={{ fontSize: 22 }}>{a.icon}</Text></View>
+              <Text style={s.actionText} numberOfLines={1}>{a.label}</Text>
             </Pressable>
-            <Pressable onPress={logout} style={s.signOut}>
-              <Text style={s.signOutText}>Sign out</Text>
-            </Pressable>
-          </View>
+          ))}
         </View>
 
-        <View style={s.banner}>
-          <Text style={s.hello}>Hi {firstName} 👋</Text>
-          <Text style={s.helloSub}>Where to next? Here is what we know about your travel style.</Text>
+        {/* Travel style */}
+        <View style={s.styleCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={s.styleTitle}>Your travel style</Text>
+            <Pressable onPress={() => router.push('/onboarding')} hitSlop={8}>
+              <Text style={s.editLink}>Edit</Text>
+            </Pressable>
+          </View>
           <View style={s.chipRow}>
             {user.interests.map((key) => {
               const i = INTERESTS.find((x) => x.key === key);
@@ -80,17 +119,15 @@ export default function Home() {
               ) : null;
             })}
             <View style={[s.chip, s.paceChip]}>
-              <Text style={[s.chipText, { color: '#fff' }]}>⏱ {paceLabel} pace</Text>
+              <Text style={[s.chipText, { color: '#fff' }]}>⏱ {paceLabel}</Text>
             </View>
           </View>
-          <Pressable onPress={() => router.push('/onboarding')}>
-            <Text style={s.editLink}>Edit preferences</Text>
-          </Pressable>
         </View>
 
+        {/* Destinations */}
         <View style={s.sectionHead}>
-          <Text style={s.sectionTitle}>Popular Destinations</Text>
-          <Text style={s.sectionSub}>Sorted by how many places match your interests</Text>
+          <Text style={s.sectionTitle}>Popular destinations</Text>
+          <Text style={s.sectionSub}>Best matches for you first</Text>
         </View>
         <ScrollView
           horizontal
@@ -110,19 +147,22 @@ export default function Home() {
           ))}
         </ScrollView>
 
+        {/* Travel companions */}
         <HomeSuggestions />
 
+        {/* Your trips */}
         <View style={s.tripsHead}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.sectionTitle}>Your Trips</Text>
-            <Text style={s.sectionSub}>Plan and manage your itineraries</Text>
-          </View>
-          <Pressable onPress={() => router.push('/groups' as any)}><Text style={s.link}>Groups</Text></Pressable>
-          <Pressable onPress={() => router.push('/plan-trip' as any)}><Text style={s.link}>Plan a trip</Text></Pressable>
+          <Text style={[s.sectionTitle, { flex: 1 }]}>Your trips</Text>
+          <Pressable style={s.newTrip} onPress={() => router.push('/plan-trip' as any)}>
+            <Text style={s.newTripText}>+ New trip</Text>
+          </Pressable>
         </View>
-        <TripsSection />
+        <View style={{ paddingHorizontal: 20 }}>
+          <TripsSection />
+        </View>
       </ScrollView>
 
+      {/* Floating assistant button (opens the side panel) */}
       <AssistantDock />
     </View>
   );
@@ -131,24 +171,49 @@ export default function Home() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingBottom: 96, width: '100%', maxWidth: 900, alignSelf: 'center' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 12 },
+
+  hero: { height: 340, marginHorizontal: 12, marginTop: 12, borderRadius: 28, overflow: 'hidden' },
+  heroImage: { width: '100%', height: '100%' },
+  heroShade: { flex: 1, backgroundColor: 'rgba(15,23,42,0.42)', padding: 20, paddingTop: 36, paddingBottom: 48, justifyContent: 'space-between' },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  brand: { fontSize: 20, fontWeight: '800', color: colors.text },
-  signOut: { paddingVertical: 6, paddingHorizontal: 10 },
-  signOutText: { color: colors.muted, fontWeight: '600' },
-  banner: { marginHorizontal: 20, marginTop: 8, padding: 18, borderRadius: 20, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', gap: 8 },
-  hello: { fontSize: 22, fontWeight: '800', color: colors.text },
-  helloSub: { color: colors.muted, fontSize: 14 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  chip: { backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: '#bfdbfe' },
-  paceChip: { backgroundColor: colors.primary, borderColor: colors.primary },
+  logo: { width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center' },
+  brand: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  signOut: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
+  signOutText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  hello: { color: 'rgba(255,255,255,0.9)', fontSize: 16, fontWeight: '600' },
+  heroTitle: { color: '#fff', fontSize: 34, fontWeight: '800', marginTop: 2 },
+  heroCta: { alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14 },
+  heroCtaText: { color: colors.text, fontWeight: '800' },
+
+  actions: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, marginTop: -30 },
+  action: {
+    flex: 1, minWidth: 0, backgroundColor: '#fff', borderRadius: 18, paddingVertical: 12,
+    alignItems: 'center', gap: 6, ...shadow,
+  },
+  actionIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontSize: 11, fontWeight: '700', color: colors.text, textAlign: 'center' },
+
+  styleCard: {
+    marginHorizontal: 20, marginTop: 22, padding: 16, borderRadius: 20,
+    backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, gap: 10,
+  },
+  styleTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    backgroundColor: colors.primarySoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999,
+    borderWidth: 1, borderColor: colors.primaryBorder,
+  },
+  paceChip: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.text },
-  editLink: { color: colors.primary, fontWeight: '700', marginTop: 4 },
+  editLink: { color: colors.primary, fontWeight: '700' },
+
   sectionHead: { paddingHorizontal: 20, marginTop: 28, marginBottom: 12 },
   sectionTitle: { fontSize: 22, fontWeight: '800', color: colors.text },
   sectionSub: { color: colors.muted, fontSize: 13, marginTop: 2 },
-  carousel: { paddingHorizontal: 20, gap: 16 },
-  tripsHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 36, gap: 14 },
-  link: { color: colors.primary, fontWeight: '700' },
+  carousel: { paddingHorizontal: 20, gap: 16, paddingBottom: 6 },
+
+  tripsHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 32, marginBottom: 12 },
+  newTrip: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  newTripText: { color: '#fff', fontWeight: '800', fontSize: 13 },
 });

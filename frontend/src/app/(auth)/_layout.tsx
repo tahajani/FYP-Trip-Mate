@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 export default function AuthLayout() {
   const { user } = useAuth();
 
-  // Login ho chuka hai to home par bhejo
+  // Already logged in: go to home
   if (user) return <Redirect href="/" />;
 
   return <Stack screenOptions={{ headerShown: false }} />;

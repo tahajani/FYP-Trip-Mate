@@ -153,9 +153,9 @@ const s = StyleSheet.create({
   statLabel: { fontSize: 11, color: colors.muted },
   h2: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  chip: { backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  chip: { backgroundColor: '#f0fdfa', borderWidth: 1, borderColor: '#99f6e4', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   badge: { fontSize: 11, fontWeight: '700', color: '#475569', backgroundColor: '#e2e8f0', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
-  badgeGroup: { color: '#1d4ed8', backgroundColor: '#dbeafe' },
+  badgeGroup: { color: '#115e59', backgroundColor: '#ccfbf1' },
 });

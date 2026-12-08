@@ -2,7 +2,7 @@ import { View, Text, Pressable, ImageBackground, StyleSheet } from 'react-native
 import { Destination } from '../constants/destinations';
 import { INTERESTS } from '../constants/interests';
 import type { DestinationSummary } from '../services/destinations';
-import { colors } from './auth-styles';
+import { colors, shadow } from './auth-styles';
 
 type Props = {
   destination: Destination;
@@ -37,7 +37,7 @@ export default function DestinationCard({ destination: d, matchCount, live, onPr
   return (
     <Pressable style={({ pressed }) => [s.card, pressed && s.pressed]} onPress={onPress} accessibilityRole="button">
       {d.image ? (
-        <ImageBackground source={d.image} style={s.hero} imageStyle={s.heroImage}>
+        <ImageBackground resizeMode="cover" source={d.image} style={s.hero} imageStyle={s.heroImage}>
           <View style={s.overlay}>{hero}</View>
         </ImageBackground>
       ) : (
@@ -79,13 +79,13 @@ export default function DestinationCard({ destination: d, matchCount, live, onPr
 const s = StyleSheet.create({
   card: {
     width: 270, backgroundColor: '#fff', borderRadius: 22, overflow: 'hidden',
-    borderWidth: 1, borderColor: colors.border,
+    borderWidth: 1, borderColor: colors.border, ...shadow,
   },
   pressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
-  hero: { height: 150, justifyContent: 'flex-end' },
-  heroImage: { resizeMode: 'cover' },
+  hero: { height: 170, justifyContent: 'flex-end' },
+  heroImage: { width: '100%', height: '100%' },
   bigEmoji: { position: 'absolute', right: 16, top: 12, fontSize: 64, opacity: 0.35 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.28)' },
+  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.35)' },
   heroInner: { flex: 1, padding: 14, justifyContent: 'space-between' },
   topRow: { flexDirection: 'row' },
   badge: { backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
@@ -94,7 +94,7 @@ const s = StyleSheet.create({
   name: { color: '#fff', fontSize: 24, fontWeight: '800' },
   body: { padding: 14, gap: 10 },
   blurb: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  picks: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 10, gap: 3 },
+  picks: { backgroundColor: colors.bg, borderRadius: 12, padding: 10, gap: 3 },
   picksTitle: { fontSize: 11, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
   pick: { fontSize: 13, color: colors.text, fontWeight: '600' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

@@ -8,6 +8,7 @@ type User = {
   email: string;
   interests: string[];
   pace: 'relaxed' | 'moderate' | 'fast';
+  role?: 'user' | 'admin';
 };
 
 type AuthContextType = {

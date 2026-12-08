@@ -119,17 +119,17 @@ export default function HomeSuggestions() {
 }
 
 const st = StyleSheet.create({
-  profileLink: { fontSize: 12, color: '#2563eb', fontWeight: '700' },
+  profileLink: { fontSize: 12, color: '#0f766e', fontWeight: '700' },
   wrap: { marginTop: 16, marginHorizontal: 20 },
   title: { fontSize: 18, fontWeight: '700', marginBottom: 8 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#bfdbfe', marginRight: 8, backgroundColor: '#fff' },
-  chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#99f6e4', marginRight: 8, backgroundColor: '#fff' },
+  chipOn: { backgroundColor: '#0f766e', borderColor: '#0f766e' },
   chipText: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
   card: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#ddd', marginTop: 8, backgroundColor: '#fff' },
   name: { fontSize: 16, fontWeight: '600' },
   score: { fontSize: 13, color: '#2e7d32' },
   muted: { color: '#777', fontSize: 13, marginTop: 2 },
-  btn: { backgroundColor: '#2563eb', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
+  btn: { backgroundColor: '#0f766e', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
   btnText: { color: '#fff', fontWeight: '600' },
-  link: { color: '#2563eb', marginTop: 8 },
+  link: { color: '#0f766e', marginTop: 8 },
 });

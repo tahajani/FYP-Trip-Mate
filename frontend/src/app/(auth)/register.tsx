@@ -6,6 +6,7 @@ import {
 import { Link } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import AuthField from '../../components/AuthField';
+import AuthHero from '../../components/AuthHero';
 import { authStyles as s } from '../../components/auth-styles';
 
 export default function Register() {
@@ -18,20 +19,17 @@ export default function Register() {
 
   const onSubmit = async () => {
     if (!name.trim() || !email.trim() || !password) {
-      return setError('Saari fields zaroori hain');
+      return setError('Please fill in all fields.');
     }
     if (password.length < 6) {
-      return setError('Password kam az kam 6 characters ka ho');
+      return setError('The password must be at least 6 characters.');
     }
     setError('');
     setLoading(true);
     try {
       await register(name.trim(), email.trim().toLowerCase(), password);
     } catch (e: any) {
-      setError(
-        e.response?.data?.message ??
-          `Sign up fail ho gaya: ${e.message} (server: ${process.env.EXPO_PUBLIC_API_URL})`
-      );
+      setError(e.response?.data?.message ?? 'Sign up failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -43,16 +41,14 @@ export default function Register() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-        <View style={s.header}>
-          <View style={s.logo}><Text style={s.logoText}>🧭</Text></View>
-          <Text style={s.brand}>Account banao</Text>
-          <Text style={s.subtitle}>TripMate join karo aur apna safar plan karo</Text>
-        </View>
+        <AuthHero image={require('../../../assets/destinations/karachi.jpg')} caption="MAZAR-E-QUAID · KARACHI" />
 
         <View style={s.card}>
+          <Text style={s.cardTitle}>Create your account</Text>
+          <Text style={s.cardSub}>Find companions and plan trips across Pakistan</Text>
           <AuthField
             label="Name"
-            placeholder="Apna naam"
+            placeholder="Your full name"
             value={name}
             onChangeText={setName}
           />
@@ -66,7 +62,7 @@ export default function Register() {
           />
           <AuthField
             label="Password"
-            placeholder="Kam az kam 6 characters"
+            placeholder="At least 6 characters"
             isPassword
             value={password}
             onChangeText={setPassword}
@@ -81,13 +77,13 @@ export default function Register() {
             onPress={onSubmit}
             disabled={loading}
           >
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Sign Up</Text>}
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Create account</Text>}
           </Pressable>
         </View>
 
         <View style={s.footer}>
-          <Text style={s.footerText}>Pehle se account hai?</Text>
-          <Link href="/login" style={s.footerLink}>Login</Link>
+          <Text style={s.footerText}>Already have an account?</Text>
+          <Link href="/login" style={s.footerLink}>Log in</Link>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

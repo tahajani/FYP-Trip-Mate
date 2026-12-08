@@ -18,7 +18,7 @@ type Day = { day: number; date?: string; places: Place[]; capacityMinutes?: numb
 type Sat = { userId: string; avgScore: number; cumSat?: number };
 type Itin = { _id: string; regionSlug?: string; days: Day[]; satisfaction?: Sat[]; warnings?: string[]; startDate?: string; endDate?: string; travelTimeSource?: string };
 
-const DAY_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
+const DAY_COLORS = ['#0f766e', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
 const colorOf = (d: number) => DAY_COLORS[(d - 1) % DAY_COLORS.length];
 const pct = (x?: number) => Math.round((x ?? 0) * 100);
 const label = (k?: string) => (k ? k.replace(/_/g, ' ') : '');
@@ -173,7 +173,7 @@ export default function GroupItineraryScreen() {
                 <Text style={s.name}>{nameOf(m.userId)}</Text>
                 <Text style={s.name}>{pct(m.avgScore)}%</Text>
               </View>
-              <Bar value={m.avgScore} color="#2563eb" />
+              <Bar value={m.avgScore} color="#0f766e" />
             </View>
           ))}
         </View>
@@ -239,7 +239,7 @@ export default function GroupItineraryScreen() {
 
 const s = StyleSheet.create({
   container: { padding: 20, paddingTop: 48, paddingBottom: 60, backgroundColor: '#f8fafc', width: '100%', maxWidth: 900, alignSelf: 'center' },
-  link: { color: '#2563eb', fontWeight: '600' },
+  link: { color: '#0f766e', fontWeight: '600' },
   title: { fontSize: 24, fontWeight: '800', color: '#0f172a', marginVertical: 8 },
   muted: { color: '#64748b', fontSize: 13, marginTop: 2 },
   warn: { color: '#92400e', fontSize: 13, marginTop: 8 },
@@ -267,6 +267,6 @@ const s = StyleSheet.create({
   action: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
   actionText: { fontWeight: '700', color: '#0f172a', fontSize: 13 },
   danger: { borderColor: '#fecaca' },
-  chatBtn: { marginTop: 24, backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  chatBtn: { marginTop: 24, backgroundColor: '#0f766e', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   chatBtnText: { color: '#fff', fontWeight: '800' },
 });

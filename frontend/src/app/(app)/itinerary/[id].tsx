@@ -10,7 +10,7 @@ import { SearchResult, Trip, TripDay, TripPlace } from '../../../types/trip';
 import { formatDay, formatShort } from '../../../utils/dates';
 import { categoryLabel } from '../../../utils/labels';
 
-const DAY_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
+const DAY_COLORS = ['#0f766e', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
 const colorOf = (day: number) => DAY_COLORS[(day - 1) % DAY_COLORS.length];
 const ISLAMABAD = { lat: 33.6844, lon: 73.0479 }; // only used if the trip has no places at all
 
@@ -37,7 +37,7 @@ export default function ItineraryScreen() {
         setDays(data.days);
         setSel(data.days[0]?.day ?? 1);
       } catch (e: any) {
-        setError(e?.response?.data?.message ?? 'Itinerary load nahi hui');
+        setError(e?.response?.data?.message ?? 'Could not load the itinerary');
       } finally {
         setLoading(false);
       }
@@ -106,7 +106,7 @@ export default function ItineraryScreen() {
       setDirty(false);
       setOpenKey(null);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Save nahi hua');
+      setError(e?.response?.data?.message ?? 'Could not save the changes');
     } finally {
       setSaving(false);
     }
@@ -123,7 +123,7 @@ export default function ItineraryScreen() {
     setDirty(false);
     setOpenKey(null);
   } catch (e: any) {
-    setError(e?.response?.data?.message ?? 'Din dobara nahi bana');
+    setError(e?.response?.data?.message ?? 'Could not regenerate the day');
   } finally {
     setSaving(false);
   }
@@ -206,7 +206,7 @@ export default function ItineraryScreen() {
     .find((w): w is string => !!w);
 
   if (loading) return <ActivityIndicator style={{ marginTop: 80 }} />;
-  if (!trip) return <Text style={s.error}>{error ?? 'Itinerary nahi mili'}</Text>;
+  if (!trip) return <Text style={s.error}>{error ?? 'Itinerary not found'}</Text>;
 
   const editable = sel !== 'all';
   const visibleDays = sel === 'all' ? days : days.filter((d) => d.day === sel);
@@ -216,31 +216,31 @@ export default function ItineraryScreen() {
   return (
     <ScrollView contentContainerStyle={s.container}>
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-        <Text style={s.link}>← Wapas</Text>
+        <Text style={s.link}>← Back</Text>
       </Pressable>
-      <Text style={s.title}>Tumhari itinerary</Text>
+      <Text style={s.title}>Your itinerary</Text>
       {trip.startDate && trip.endDate && (
         <Text style={s.dates}>
-          {formatDay(trip.startDate)} se {formatDay(trip.endDate)} tak · {days.length} din
+          {formatDay(trip.startDate)} – {formatDay(trip.endDate)} · {days.length} days
         </Text>
       )}
 
       <LeafletMap markers={markers} routes={routeLines} height={280} />
       {shownWithRoute.length === 0 ? (
-        <Text style={s.hint}>Marker dabao to naam dikhega.</Text>
+        <Text style={s.hint}>Tap a marker to see the place name.</Text>
       ) : routesLoading ? (
-        <Text style={s.hint}>Sadak ka raasta load ho raha hai... (tab tak seedhi line)</Text>
+        <Text style={s.hint}>Loading road routes...</Text>
       ) : allRoad ? (
-        <Text style={s.ok}>━ Sadak (OSRM): asli sadak ka raasta. Marker dabao to naam dikhega.</Text>
+        <Text style={s.ok}>━ Road routes (OSRM). Tap a marker to see the place name.</Text>
       ) : (
         <View style={s.banner}>
           <Text style={s.bannerText}>
-            ┅ Seedhi line (andaza): sadak ka raasta nahi mila.
-            {routesFailed ? ' Server se route request fail hui (backend /api/routes/day check karo).' : ''}
+            ┅ Straight lines: road routes are not available.
+            {routesFailed ? ' The route request to the server failed.' : ''}
           </Text>
           {routeNote ? <Text style={[s.hint, { color: '#92400e' }]}>{routeNote}</Text> : null}
           <Pressable style={s.bannerBtn} onPress={refreshRoutes}>
-            <Text style={s.bannerBtnText}>Sadak ka raasta dobara try karo</Text>
+            <Text style={s.bannerBtnText}>Retry road routes</Text>
           </Pressable>
         </View>
       )}
@@ -248,14 +248,14 @@ export default function ItineraryScreen() {
       {trip.travelTimeSource === 'haversine' ? (
         <View style={s.banner}>
           <Text style={s.bannerText}>
-            Safar ka waqt sirf andaza hai (seedhi doori se), kyunke sadak ka data (OSRM) nahi mila.
+            Travel times are estimates from straight-line distance because road data (OSRM) was not available.
           </Text>
           <Pressable style={s.bannerBtn} onPress={save} disabled={saving}>
-            <Text style={s.bannerBtnText}>{saving ? 'Ruko...' : 'Sadak ka waqt dobara nikalo'}</Text>
+            <Text style={s.bannerBtnText}>{saving ? 'Please wait...' : 'Recalculate road times'}</Text>
           </Pressable>
         </View>
       ) : trip.travelTimeSource === 'osrm' ? (
-        <Text style={s.ok}>✓ Safar ka waqt asli sadak ke hisaab se (OSRM)</Text>
+        <Text style={s.ok}>✓ Travel times use real road data (OSRM)</Text>
       ) : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }}>
@@ -269,12 +269,12 @@ export default function ItineraryScreen() {
               setShowSearch(false);
             }}
           >
-            <Text style={[s.tabText, sel === d.day && { color: '#fff' }]}>Din {d.day}</Text>
+            <Text style={[s.tabText, sel === d.day && { color: '#fff' }]}>Day {d.day}</Text>
             {d.date && <Text style={[s.tabDate, sel === d.day && { color: '#fff' }]}>{formatShort(d.date)}</Text>}
           </Pressable>
         ))}
         <Pressable style={[s.tab, sel === 'all' && s.tabAll]} onPress={() => setSel('all')}>
-          <Text style={[s.tabText, sel === 'all' && { color: '#fff' }]}>Sab din</Text>
+          <Text style={[s.tabText, sel === 'all' && { color: '#fff' }]}>All days</Text>
         </Pressable>
       </ScrollView>
 
@@ -287,7 +287,7 @@ export default function ItineraryScreen() {
           <View key={day.day} style={{ marginTop: 16 }}>
             <View style={s.dayHead}>
               <Text style={s.dayTitle}>
-                Din {day.day}
+                Day {day.day}
                 {day.date ? ` · ${formatDay(day.date)}` : ''}
               </Text>
               <Text style={[s.dayTotal, over && { color: '#b91c1c' }]}>
@@ -305,11 +305,11 @@ export default function ItineraryScreen() {
               />
             </View>
             <Text style={s.hint}>
-              {day.places.length} jagah · visit {visit} min · safar {Math.round(travel)} min
+              {day.places.length} places · visit {visit} min · travel {Math.round(travel)} min
               {routeOf(day)
-                ? ` · ${routeOf(day)!.totalKm.toFixed(1)} km ${routeOf(day)!.source === 'osrm' ? '(sadak)' : '(andaza)'}`
+                ? ` · ${routeOf(day)!.totalKm.toFixed(1)} km ${routeOf(day)!.source === 'osrm' ? '(road)' : '(estimated)'}`
                 : ''}
-              {dirty && editable ? ' (safar ka waqt save ke baad update hoga)' : ''}
+              {dirty && editable ? ' (travel time updates after saving)' : ''}
             </Text>
 
             {editable && day.places.length >= 3 && (
@@ -322,11 +322,11 @@ export default function ItineraryScreen() {
             {/* a group trip is regenerated as a whole from the group trips list, not one day at a time */}
             {editable && trip?.type !== 'group' && (
               <Pressable style={[s.act, { alignSelf: 'flex-start', marginTop: 8 }]} onPress={() => regenerate(day.day)} disabled={saving || dirty}>
-                <Text style={s.actText}>↻ Is din ko dobara banao{dirty ? ' (pehle save karo)' : ''}</Text>
+                <Text style={s.actText}>↻ Regenerate this day{dirty ? ' (save first)' : ''}</Text>
               </Pressable>
             )}
 
-            {day.places.length === 0 && <Text style={s.muted}>Is din mein abhi koi jagah nahi.</Text>}
+            {day.places.length === 0 && <Text style={s.muted}>No places on this day yet.</Text>}
 
             {day.places.map((p, i) => {
               const key = `${day.day}-${i}-${p.name}`;
@@ -342,9 +342,9 @@ export default function ItineraryScreen() {
                       <Text style={s.placeName}>{p.name}</Text>
                       <Text style={s.meta}>
                         {p.kind.replace(/_/g, ' ')} · {p.visitMinutes} min
-                        {i > 0 ? ` · ${p.travelMinutesFromPrevious ?? 0} min safar` : ''}
+                        {i > 0 ? ` · ${p.travelMinutesFromPrevious ?? 0} min travel` : ''}
                         {i > 0 && routeOf(day)
-                          ? ` · ${routeOf(day)!.legs[i - 1].km.toFixed(1)} km ${routeOf(day)!.source === 'osrm' ? 'sadak' : '(andaza)'}`
+                          ? ` · ${routeOf(day)!.legs[i - 1].km.toFixed(1)} km ${routeOf(day)!.source === 'osrm' ? 'by road' : '(estimated)'}`
                           : ''}
                       </Text>
                       <View style={s.pills}>
@@ -353,9 +353,9 @@ export default function ItineraryScreen() {
                             {categoryLabel(c)}
                           </Text>
                         ))}
-                        {p.source === 'manual' && <Text style={[s.pill, s.pillManual]}>Tumne add ki</Text>}
+                        {p.source === 'manual' && <Text style={[s.pill, s.pillManual]}>Added by you</Text>}
                         {p.source !== 'manual' && matched.length === 0 && (
-                          <Text style={[s.pill, s.pillWarn]}>Pasand se match nahi</Text>
+                          <Text style={[s.pill, s.pillWarn]}>Outside your interests</Text>
                         )}
                       </View>
                     </View>
@@ -365,10 +365,10 @@ export default function ItineraryScreen() {
                   {open && (
                     <View style={s.actions}>
                       <Pressable style={s.act} onPress={() => movePlace(day.day, i, -1)}>
-                        <Text style={s.actText}>↑ Upar</Text>
+                        <Text style={s.actText}>↑ Up</Text>
                       </Pressable>
                       <Pressable style={s.act} onPress={() => movePlace(day.day, i, 1)}>
-                        <Text style={s.actText}>↓ Neeche</Text>
+                        <Text style={s.actText}>↓ Down</Text>
                       </Pressable>
                       {days
                         .filter((d) => d.day !== day.day)
@@ -381,7 +381,7 @@ export default function ItineraryScreen() {
                               setOpenKey(null);
                             }}
                           >
-                            <Text style={s.actText}>→ Din {d.day}</Text>
+                            <Text style={s.actText}>→ Day {d.day}</Text>
                           </Pressable>
                         ))}
                       <Pressable
@@ -391,7 +391,7 @@ export default function ItineraryScreen() {
                           setOpenKey(null);
                         }}
                       >
-                        <Text style={[s.actText, { color: '#b91c1c' }]}>✕ Hatao</Text>
+                        <Text style={[s.actText, { color: '#b91c1c' }]}>✕ Remove</Text>
                       </Pressable>
                     </View>
                   )}
@@ -405,7 +405,7 @@ export default function ItineraryScreen() {
       {editable ? (
         <>
           <Pressable style={s.addBtn} onPress={() => setShowSearch((v) => !v)}>
-            <Text style={s.addText}>+ Jagah add karo</Text>
+            <Text style={s.addText}>+ Add a place</Text>
           </Pressable>
           {showSearch && (
             <PlaceSearch
@@ -420,12 +420,12 @@ export default function ItineraryScreen() {
           )}
         </>
       ) : (
-        <Text style={[s.hint, { marginTop: 16 }]}>Badalne ke liye ek din chuno.</Text>
+        <Text style={[s.hint, { marginTop: 16 }]}>Choose a day to edit it.</Text>
       )}
 
       {savedWarnings.length > 0 && (
         <View style={s.notes}>
-        <Text style={s.notesTitle}>Dhyan dene wali baatein</Text>
+        <Text style={s.notesTitle}>Notes</Text>
           {savedWarnings.map((w, i) => (
             <Text key={i} style={s.warn}>
               • {w}
@@ -442,7 +442,7 @@ export default function ItineraryScreen() {
 
       {dirty && (
         <Pressable style={[s.save, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>Changes save karo</Text>}
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>Save changes</Text>}
         </Pressable>
       )}
     </ScrollView>
@@ -451,7 +451,7 @@ export default function ItineraryScreen() {
 
 const s = StyleSheet.create({
   container: { padding: 20, paddingTop: 48, paddingBottom: 60, backgroundColor: '#f8fafc', flexGrow: 1 },
-  link: { color: '#2563eb', fontWeight: '600' },
+  link: { color: '#0f766e', fontWeight: '600' },
   title: { fontSize: 26, fontWeight: '800', color: '#0f172a', marginTop: 12 },
   dates: { color: '#475569', fontWeight: '600', marginTop: 4, marginBottom: 12 },
   hint: { color: '#64748b', fontSize: 12, marginTop: 6 },
@@ -477,19 +477,19 @@ const s = StyleSheet.create({
   meta: { color: '#64748b', fontSize: 12, marginTop: 2 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   pill: { fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  pillMatch: { backgroundColor: '#dbeafe', color: '#1d4ed8' },
+  pillMatch: { backgroundColor: '#ccfbf1', color: '#115e59' },
   pillManual: { backgroundColor: '#ede9fe', color: '#6d28d9' },
   pillWarn: { backgroundColor: '#fef3c7', color: '#92400e' },
   more: { color: '#94a3b8' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12, paddingTop: 0 },
   act: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   actText: { fontWeight: '600', color: '#0f172a', fontSize: 13 },
-  addBtn: { borderWidth: 1, borderColor: '#2563eb', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 16 },
-  addText: { color: '#2563eb', fontWeight: '700' },
+  addBtn: { borderWidth: 1, borderColor: '#0f766e', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 16 },
+  addText: { color: '#0f766e', fontWeight: '700' },
   notes: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', padding: 12, marginTop: 16 },
   notesTitle: { fontWeight: '800', color: '#0f172a', marginBottom: 4 },
   warn: { color: '#92400e', marginTop: 6, fontSize: 13 },
   error: { color: '#b91c1c', marginTop: 12 },
-  save: { backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 20 },
+  save: { backgroundColor: '#0f766e', borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 20 },
   saveText: { color: '#fff', fontWeight: '800', fontSize: 16 },
 });

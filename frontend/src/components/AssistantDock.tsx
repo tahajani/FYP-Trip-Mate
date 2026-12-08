@@ -50,11 +50,11 @@ export default function AssistantDock({ groupId, compact }: { groupId?: string; 
 const s = StyleSheet.create({
   fab: {
     position: 'absolute', right: 20, bottom: 24, width: 58, height: 58, borderRadius: 29,
-    backgroundColor: '#2563eb', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#0f766e', alignItems: 'center', justifyContent: 'center',
     elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
   },
   fabIcon: { fontSize: 26 },
-  pill: { backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  pill: { backgroundColor: '#0f766e', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   overlay: { flex: 1, flexDirection: 'row' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },

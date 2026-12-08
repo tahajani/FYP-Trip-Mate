@@ -17,14 +17,14 @@ export default function Onboarding() {
     setInterests((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
 
   const onSave = async () => {
-    if (interests.length === 0) return setError('Kam az kam ek interest chuno');
+    if (interests.length === 0) return setError('Choose at least one interest');
     setError('');
     setLoading(true);
     try {
       await updateProfile(interests, pace);
       router.replace('/');
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Save nahi hua');
+      setError(e.response?.data?.message ?? 'Could not save. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -32,8 +32,8 @@ export default function Onboarding() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container}>
-      <Text style={s.title}>Tumhe kya pasand hai?</Text>
-      <Text style={s.sub}>Jo pasand ho wo chuno, hum usi hisaab se jagahein suggest karenge.</Text>
+      <Text style={s.title}>What do you enjoy?</Text>
+      <Text style={s.sub}>We use these to suggest places and companions.</Text>
 
       <View style={s.grid}>
         {INTERESTS.map((i) => {
@@ -47,7 +47,7 @@ export default function Onboarding() {
         })}
       </View>
 
-      <Text style={s.section}>Tumhari travel pace?</Text>
+      <Text style={s.section}>Your travel pace</Text>
       {PACES.map((p) => (
         <Pressable key={p.key} onPress={() => setPace(p.key)} style={[s.pace, pace === p.key && s.paceOn]}>
           <Text style={[s.paceTitle, pace === p.key && { color: colors.primary }]}>{p.label}</Text>
@@ -71,13 +71,13 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 14,
     borderRadius: 999, borderWidth: 1.5, borderColor: colors.border, backgroundColor: '#fff' },
-  chipOn: { borderColor: colors.primary, backgroundColor: '#eff6ff' },
+  chipOn: { borderColor: colors.primary, backgroundColor: '#f0fdfa' },
   chipIcon: { fontSize: 16 },
   chipText: { color: colors.text, fontWeight: '600' },
   chipTextOn: { color: colors.primary },
   section: { fontSize: 18, fontWeight: '700', marginTop: 16, color: colors.text },
   pace: { padding: 14, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, backgroundColor: '#fff' },
-  paceOn: { borderColor: colors.primary, backgroundColor: '#eff6ff' },
+  paceOn: { borderColor: colors.primary, backgroundColor: '#f0fdfa' },
   paceTitle: { fontWeight: '700', fontSize: 16, color: colors.text },
   paceDesc: { color: colors.muted, marginTop: 2 },
   error: { color: colors.error },

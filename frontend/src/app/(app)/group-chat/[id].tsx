@@ -96,13 +96,20 @@ export default function GroupChatScreen() {
     };
     const onPresence = (p: { groupId: string; online: string[] }) => { if (String(p.groupId) === String(id)) setOnline(p.online); };
     const onFail = () => setNotice({ kind: 'connection' });
+    // an admin removed a flagged message, or deleted the whole group
+    const onRemoved = (r: { id: string }) => setMessages((prev) => prev.filter((x) => x.id !== r.id));
+    const onGroupDeleted = (r: { groupId: string }) => { if (String(r.groupId) === String(id)) router.replace('/groups' as any); };
 
     if (s.connected) join();
     s.on('connect', join);
     s.on('connect_error', onFail);
     s.on('group:message', onMsg);
     s.on('group:presence', onPresence);
+    s.on('group:message:removed', onRemoved);
+    s.on('group:deleted', onGroupDeleted);
     return () => {
+      s.off('group:message:removed', onRemoved);
+      s.off('group:deleted', onGroupDeleted);
       s.off('group:presence', onPresence);
       s.off('connect', join);
       s.off('connect_error', onFail);
@@ -266,24 +273,24 @@ export default function GroupChatScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, padding: 20, paddingTop: 48, backgroundColor: '#f8fafc' },
-  link: { color: '#2563eb', fontWeight: '600' },
+  link: { color: '#0f766e', fontWeight: '600' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 8 },
   title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#0f172a' },
-  pillGhost: { borderWidth: 1, borderColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  pillGhostText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
+  pillGhost: { borderWidth: 1, borderColor: '#0f766e', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  pillGhostText: { color: '#0f766e', fontWeight: '700', fontSize: 13 },
   muted: { color: '#64748b', textAlign: 'center', marginTop: 24 },
   review: { marginTop: 4, fontSize: 11, fontWeight: '700', color: '#fde68a' },
   inputMuted: { backgroundColor: '#f1f5f9', color: '#94a3b8' },
   inputBlocked: { borderColor: '#fca5a5' },
   bubble: { maxWidth: '80%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 4 },
-  mine: { alignSelf: 'flex-end', backgroundColor: '#2563eb' },
+  mine: { alignSelf: 'flex-end', backgroundColor: '#0f766e' },
   theirs: { alignSelf: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
   mineText: { color: '#fff' },
   theirsText: { color: '#0f172a' },
   sender: { fontSize: 11, fontWeight: '700', color: '#64748b', marginBottom: 2 },
   inputRow: { flexDirection: 'row', gap: 8, paddingTop: 8 },
   input: { flex: 1, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#fff' },
-  sendBtn: { backgroundColor: '#2563eb', borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' },
+  sendBtn: { backgroundColor: '#0f766e', borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' },
   sendText: { color: '#fff', fontWeight: '800' },
     presence: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#cbd5e1' },

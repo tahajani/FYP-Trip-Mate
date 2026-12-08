@@ -147,7 +147,7 @@ const s = StyleSheet.create({
   container: { padding: 20, paddingTop: 48, paddingBottom: 60, backgroundColor: '#f8fafc', width: '100%', maxWidth: 900, alignSelf: 'center' },
   notice: { color: '#166534', backgroundColor: '#dcfce7', padding: 10, borderRadius: 10, marginTop: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  latest: { fontSize: 11, fontWeight: '800', color: '#1d4ed8', backgroundColor: '#dbeafe', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
+  latest: { fontSize: 11, fontWeight: '800', color: '#115e59', backgroundColor: '#ccfbf1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   small: { color: '#94a3b8', fontSize: 12, marginTop: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   action: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff' },

@@ -103,7 +103,7 @@ export default function AssistantChat({ groupId }: { groupId?: string }) {
 
 const s = StyleSheet.create({
   bubble: { maxWidth: '85%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 4 },
-  mine: { alignSelf: 'flex-end', backgroundColor: '#2563eb' },
+  mine: { alignSelf: 'flex-end', backgroundColor: '#0f766e' },
   theirs: { alignSelf: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
   mineText: { color: '#fff' },
   theirsText: { color: '#0f172a' },

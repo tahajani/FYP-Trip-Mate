@@ -4,9 +4,8 @@ import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import * as WebBrowser from 'expo-web-browser';
 
-// DEBUG: popup se wapas aane par ye result print hoga (baad mein log hata dena)
-const authSessionResult = WebBrowser.maybeCompleteAuthSession();
-console.log('maybeCompleteAuthSession:', authSessionResult);
+// closes the Google / Facebook sign-in popup on web
+WebBrowser.maybeCompleteAuthSession();
 
 SplashScreen.preventAutoHideAsync();
 

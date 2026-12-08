@@ -11,9 +11,9 @@ type Props = {
 };
 
 const REASONS: Record<string, string> = {
-  limit: 'Nominatim ki limit lag gayi',
-  error: 'Nominatim se jawab nahi aya',
-  no_results: 'Nominatim ko kuch nahi mila',
+  limit: 'The place search limit was reached',
+  error: 'The place search did not respond',
+  no_results: 'The place search found nothing',
 };
 
 export default function PlaceSearch({ lat, lon, onPick, onClose }: Props) {
@@ -33,10 +33,10 @@ export default function PlaceSearch({ lat, lon, onPick, onClose }: Props) {
       const { data } = await api.get('/places/search', { params: { q: q.trim(), lat, lon } });
       setResults(data.results);
       if (data.source === 'seeded') {
-        setInfo(`${REASONS[data.fallbackReason] ?? 'Nominatim available nahi'}, isliye saved places dikh rahi hain.`);
+        setInfo(`${REASONS[data.fallbackReason] ?? 'The place search is unavailable'}, so saved places are shown.`);
       }
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Search nahi hui');
+      setError(e?.response?.data?.message ?? 'Search failed');
     } finally {
       setLoading(false);
     }
@@ -47,7 +47,7 @@ export default function PlaceSearch({ lat, lon, onPick, onClose }: Props) {
       <View style={s.row}>
         <TextInput
           style={s.input}
-          placeholder="Jagah ka naam likho"
+          placeholder="Search for a place"
           value={q}
           onChangeText={setQ}
           onSubmitEditing={search}
@@ -61,7 +61,7 @@ export default function PlaceSearch({ lat, lon, onPick, onClose }: Props) {
       {loading && <ActivityIndicator style={{ marginTop: 10 }} />}
       {info && <Text style={s.info}>{info}</Text>}
       {error && <Text style={s.error}>{error}</Text>}
-      {results && results.length === 0 && !loading && <Text style={s.info}>Kuch nahi mila.</Text>}
+      {results && results.length === 0 && !loading && <Text style={s.info}>No places found.</Text>}
 
       {results?.map((r, i) => (
         <Pressable key={`${r.name}-${i}`} style={s.item} onPress={() => onPick(r)}>
@@ -79,7 +79,7 @@ export default function PlaceSearch({ lat, lon, onPick, onClose }: Props) {
       ))}
 
       <Pressable onPress={onClose} style={{ marginTop: 10 }}>
-        <Text style={s.close}>Band karo</Text>
+        <Text style={s.close}>Close</Text>
       </Pressable>
     </View>
   );
@@ -89,7 +89,7 @@ const s = StyleSheet.create({
   box: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginTop: 10, borderWidth: 1, borderColor: '#e5e7eb' },
   row: { flexDirection: 'row', gap: 8 },
   input: { flex: 1, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
-  btn: { backgroundColor: '#2563eb', borderRadius: 10, paddingHorizontal: 14, justifyContent: 'center' },
+  btn: { backgroundColor: '#0f766e', borderRadius: 10, paddingHorizontal: 14, justifyContent: 'center' },
   btnText: { color: '#fff', fontWeight: '700' },
   info: { color: '#92400e', marginTop: 8, fontSize: 13 },
   error: { color: '#b91c1c', marginTop: 8 },
@@ -97,7 +97,7 @@ const s = StyleSheet.create({
   name: { fontWeight: '600', color: '#111827' },
   meta: { color: '#6b7280', fontSize: 12, marginTop: 2 },
   badge: { fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  badgeNom: { backgroundColor: '#dbeafe', color: '#1d4ed8' },
+  badgeNom: { backgroundColor: '#ccfbf1', color: '#115e59' },
   badgeSeed: { backgroundColor: '#fef3c7', color: '#92400e' },
-  close: { color: '#2563eb', fontWeight: '600' },
+  close: { color: '#0f766e', fontWeight: '600' },
 });
