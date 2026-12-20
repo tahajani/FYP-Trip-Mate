@@ -8,6 +8,7 @@ const { recomputeDays } = require('../services/itineraryEdit');
 const { pickDayPlaces } = require('../services/regenerateDay');
 const { optimizeOrder } = require('../services/optimizeDay');
 const { getDurationMatrix } = require('../services/osrm');
+const { memberNamesOf } = require('../services/memberNames');
 
 // what recomputeDays expects for a place that is already in the trip
 const asPayload = (p) => ({
@@ -35,10 +36,18 @@ router.post('/solo', auth, async (req, res) => {
 // GET /api/itineraries  (my itineraries, newest first)
 router.get('/', auth, async (req, res) => {
   try {
-    const list = await Itinerary.find({ ownerId: userIdOf(req) })
+    const me = userIdOf(req);
+    const groups = await Group.find({ members: { $elemMatch: { userId: me, status: 'accepted' } } }).select('_id name').lean();
+    const groupName = new Map(groups.map((g) => [String(g._id), g.name]));
+    const list = await Itinerary.find({ $or: [{ ownerId: me }, { groupId: { $in: groups.map((g) => g._id) } }] })
       .sort({ createdAt: -1 })
-      .select('-__v');
-    res.json(list);
+      .select('-__v')
+      .lean();
+    res.json(list.map((it) => ({
+      ...it,
+      isOwner: String(it.ownerId) === me,
+      groupName: it.groupId ? groupName.get(String(it.groupId)) || null : null,
+    })));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -72,7 +81,9 @@ router.get('/:id', auth, async (req, res) => {
     if (String(it.ownerId) !== userIdOf(req)) {
       return res.status(403).json({ message: 'This itinerary does not belong to you.' });
     }
-    res.json(it);
+        // group trips also carry { userId: name } so the fairness card shows real names
+    const memberNames = it.type === 'group' ? await memberNamesOf(it) : {};
+    res.json({ ...it.toObject(), memberNames });
   } catch (err) {
     res.status(400).json({ message: 'Invalid id' });
   }

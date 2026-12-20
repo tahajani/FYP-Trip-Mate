@@ -17,10 +17,19 @@ function cleanReply(text) {
     t = t.replace(/(^|[\s(])\*(\S[^*]*?\S|\S)\*(?=[\s).,!?:;]|$)/g, '$1$2'); // *italic* -> italic
     t = t.replace(/`+/g, '');                      // code marks
     t = t.replace(/^>\s?/, '');                    // quote marks
+    t = t.replace(/~~/g, '');                      // strike-through marks
+    t = t.replace(/(^|\s)_([^_\s][^_]*?)_(?=[\s.,!?:;)]|$)/g, '$1$2'); // _italic_ -> italic
+    t = t.replace(/\*+/g, (m, i, s) => (/\d\s*$/.test(s.slice(0, i)) && /^\s*\d/.test(s.slice(i + m.length)) ? m : '')); // any stray * left (keeps 5*3)
+    t = t.replace(/^-\s*$/, '');                   // a bullet with nothing after it
     return t.replace(/\s{2,}/g, ' ').trim();
   }).filter((l) => l !== null);
   // at most one empty line in a row, none at the start or end
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { cleanReply };
+// Old messages were saved before this cleanup existed, so the history route cleans assistant messages too.
+function cleanMessages(messages) {
+  return (messages || []).map((m) => (m && m.role === 'assistant' ? { ...m, content: cleanReply(m.content) } : m));
+}
+
+module.exports = { cleanReply, cleanMessages };

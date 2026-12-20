@@ -22,6 +22,7 @@ const groupSchema = new mongoose.Schema({
   regionSlug: String,
   days: { type: Number, min: 1, max: 14 }, // 14 = MAX_DAYS of soloItinerary
   latestItineraryId: { type: ObjectId, ref: 'Itinerary', default: null },
+  joinRequests: [{ _id: false, userId: { type: ObjectId, ref: 'User', required: true }, createdAt: { type: Date, default: Date.now } }],
 }, { timestamps: true });
 
 groupSchema.index({ 'members.userId': 1 });

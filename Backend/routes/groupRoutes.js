@@ -11,6 +11,7 @@ const { createGroupTrip, regenerateGroupTrip, deleteGroupTrip, tripSummary } = r
 const { invite, accept, decline, leave, joinByCode, removeMember, renameGroup, HttpError } = require('../services/groupService');
 const Region = require('../models/Region');
 const { texts, toWire, postSystemMessage } = require('../services/chatEvents');
+const { memberNamesOf } = require('../services/memberNames');
 // posts a system message into the group chat (never throws)
 const announce = (req, groupId, text, meta) => postSystemMessage(req.app.get('io'), { groupId, text, meta });
 
@@ -90,8 +91,124 @@ router.get('/', async (req, res) => {
         pendingCount: count(g, 'pending'),
         maxMembers: g.maxMembers,
         hasItinerary: Boolean(g.latestItineraryId),
+        requestCount: String(g.ownerId) === uid(req) ? (g.joinRequests || []).length : 0,
       }))
     );
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// ---------- discover: search groups and groups that fit my interests ----------
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// GET /api/groups/discover?q=lahore
+// Groups I am NOT in. Without q: only groups whose members share at least one of my interests, best match first.
+// With q: groups whose name contains q (any match), still sorted by how well they fit me.
+router.get('/discover', async (req, res) => {
+  try {
+    const me = await User.findById(uid(req)).select('interests').lean();
+    const myInterests = (me && me.interests) || [];
+    const q = String(req.query.q || '').trim().slice(0, 60);
+
+    const filter = { members: { $not: { $elemMatch: { userId: uid(req), status: { $in: ['accepted', 'pending'] } } } } };
+    if (q) filter.name = { $regex: escapeRe(q), $options: 'i' };
+    const groups = await Group.find(filter)
+      .sort({ updatedAt: -1 })
+      .limit(200)
+      .populate('members.userId', 'name interests')
+      .lean();
+
+    const rows = groups.map((g) => {
+      const accepted = g.members.filter((m) => m.status === 'accepted' && m.userId);
+      const groupInterests = new Set(accepted.flatMap((m) => m.userId.interests || []));
+      const shared = myInterests.filter((c) => groupInterests.has(c));
+      const owner = accepted.find((m) => String(m.userId._id) === String(g.ownerId));
+      return {
+        id: g._id,
+        name: g.name,
+        regionSlug: g.regionSlug || null,
+        memberCount: accepted.length,
+        maxMembers: g.maxMembers,
+        full: accepted.length >= g.maxMembers,
+        ownerName: owner ? owner.userId.name : null,
+        memberNames: accepted.slice(0, 3).map((m) => m.userId.name),
+        sharedInterests: shared,
+        matchPct: myInterests.length ? Math.round((shared.length / myInterests.length) * 100) : 0,
+        requested: (g.joinRequests || []).some((r) => String(r.userId) === uid(req)),
+      };
+    });
+
+    const list = (q ? rows : rows.filter((r) => r.sharedInterests.length > 0 && !r.full))
+      .sort((a, b) => b.matchPct - a.matchPct || b.memberCount - a.memberCount)
+      .slice(0, q ? 30 : 20);
+    res.json(list);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// POST /api/groups/:id/request   ask to join a group I found in Discover
+router.post('/:id/request', async (req, res) => {
+  try {
+    const g = await Group.findById(req.params.id).catch(() => null);
+    if (!g) return res.status(404).json({ message: 'Group not found.' });
+    const m = mine(g, uid(req));
+    if (m && m.status === 'accepted') return res.status(409).json({ message: 'You are already in this group.' });
+    if (m && m.status === 'pending') return res.status(409).json({ message: 'You are already invited. Accept it in My groups.' });
+    if (count(g, 'accepted') >= g.maxMembers) return res.status(409).json({ message: 'This group is full.' });
+    if (!(g.joinRequests || []).some((r) => String(r.userId) === uid(req))) {
+      g.joinRequests.push({ userId: uid(req) });
+      await g.save();
+    }
+    res.json({ ok: true, requested: true });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// DELETE /api/groups/:id/request   cancel my join request
+router.delete('/:id/request', async (req, res) => {
+  try {
+    const g = await Group.findById(req.params.id).catch(() => null);
+    if (!g) return res.status(404).json({ message: 'Group not found.' });
+    g.joinRequests = (g.joinRequests || []).filter((r) => String(r.userId) !== uid(req));
+    await g.save();
+    res.json({ ok: true, requested: false });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// POST /api/groups/:id/requests/:userId/approve | /reject   (owner only)
+// (Express 5 has no regex route params, so the decision is checked here)
+router.post('/:id/requests/:userId/:decision', async (req, res) => {
+  try {
+    if (!['approve', 'reject'].includes(req.params.decision)) return res.status(404).json({ message: 'Unknown action' });
+    const g = await load(req);
+    if (String(g.ownerId) !== uid(req)) return res.status(403).json({ message: 'Only the group owner can answer join requests' });
+    const target = String(req.params.userId);
+    if (!(g.joinRequests || []).some((r) => String(r.userId) === target)) {
+      return res.status(404).json({ message: 'This join request does not exist any more.' });
+    }
+    g.joinRequests = g.joinRequests.filter((r) => String(r.userId) !== target);
+    if (req.params.decision === 'approve') {
+      if (count(g, 'accepted') >= g.maxMembers) return res.status(409).json({ message: 'The group is full.' });
+      const m = mine(g, target);
+      if (m) {
+        m.status = 'accepted';
+        m.joinedAt = new Date();
+      } else {
+        g.members.push({ userId: target, status: 'accepted', invitedBy: uid(req), joinedAt: new Date() });
+      }
+    }
+    await g.save();
+    if (req.params.decision === 'approve') {
+      const u = await User.findById(target).select('name').lean();
+      await announce(req, g._id, `${(u && u.name) || 'A new member'} joined the group.`, { type: 'member_joined' });
+    }
+    res.json({ ok: true, acceptedCount: count(g, 'accepted') });
   } catch (err) {
     fail(res, err);
   }
@@ -102,10 +219,13 @@ router.get('/:id', async (req, res) => {
   try {
     const g = await load(req);
     const isOwner = String(g.ownerId) === uid(req);
-    await g.populate('members.userId', 'name email'); // fields not verified: depends on your User model
+    await g.populate('members.userId', 'name email interests');
+    if (isOwner) await g.populate('joinRequests.userId', 'name interests');
     const out = g.toObject();
-    if (!isOwner) delete out.inviteCode;
-    res.json(out);
+    if (!isOwner) {
+      delete out.inviteCode;
+      delete out.joinRequests;
+    }
   } catch (err) {
     fail(res, err);
   }
@@ -275,7 +395,8 @@ router.get('/:id/itineraries', async (req, res) => {
 router.get('/:id/itineraries/:itId', async (req, res) => {
   try {
     const { g, it, isOwner } = await loadGroupTrip(req);
-    res.json({ itinerary: it, isOwner, isLatest: String(g.latestItineraryId) === String(it._id) });
+        const memberNames = await memberNamesOf(it);
+    res.json({ itinerary: it, isOwner, isLatest: String(g.latestItineraryId) === String(it._id), memberNames });
   } catch (err) {
     fail(res, err);
   }

@@ -45,6 +45,13 @@ async function verifyFacebookToken(accessToken) {
   return { providerId: me.id, email: me.email, name: me.name, emailVerified: false };
 }
 
+// Messages the app shows when a social login is refused (the short code stays in err.code).
+const REJECT_MESSAGES = {
+  no_email: 'Your Facebook account did not share an email address. Allow the email permission or sign up with email.',
+  provider_mismatch: 'This email is already linked to a different account of this provider.',
+  email_not_verified: 'An account with this email already exists. Log in with your email and password.',
+};
+
 // Finds, links or creates the user. Every created/linked user is saved in MongoDB.
 async function loginWithProvider(provider, profile) {
   const User = require('../models/User'); // lazy, so unit tests need no database
@@ -55,8 +62,9 @@ async function loginWithProvider(provider, profile) {
   const byEmail = email ? await User.findOne({ email }) : null;
   const d = decideSocialLogin({ provider, profile: { ...profile, email }, byProviderId, byEmail });
 
-  if (d.action === 'reject') {
-    const err = new Error(d.reason);
+    if (d.action === 'reject') {
+    const err = new Error(REJECT_MESSAGES[d.reason] || d.reason);
+    err.code = d.reason;
     err.status = 400;
     throw err;
   }

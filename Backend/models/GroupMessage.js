@@ -10,7 +10,7 @@ const groupMessageSchema = new mongoose.Schema(
     kind: { type: String, enum: ['user', 'system'], default: 'user' },
     senderId: { type: ObjectId, ref: 'User', required: function () { return this.kind !== 'system'; } },
     meta: {
-      type: { type: String, enum: ['itinerary_created', 'itinerary_regenerated', 'itinerary_deleted', 'poll_opened', 'poll_closed'] },
+            type: { type: String, enum: ['itinerary_created', 'itinerary_regenerated', 'itinerary_deleted', 'poll_opened', 'poll_closed', 'member_joined'] },
       pollId: { type: ObjectId, ref: 'GroupPoll' },
       itineraryId: { type: ObjectId, ref: 'Itinerary' },
     },

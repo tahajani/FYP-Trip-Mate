@@ -4,7 +4,7 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const AgentChat = require('../models/AgentChat');
 const { buildTools, runAgent, systemPrompt } = require('../services/agent');
-const { cleanReply } = require('../services/replyFormat');
+const { cleanReply, cleanMessages } = require('../services/replyFormat');
 const MAX_MSG_CHARS = 6500;      // one message (the user's text or an earlier assistant reply)
 const MAX_HISTORY_CHARS = 24000; // total text sent to the model, older messages are dropped first (keeps it under the LLM token limits)
 const router = express.Router();
@@ -75,7 +75,7 @@ router.post('/chat', async (req, res) => {
 router.get('/history', async (req, res) => {
   try {
     const chat = await AgentChat.findOne({ userId: req.userId }).lean();
-    res.json({ messages: ((chat && chat.messages) || []).slice(-50) });
+    res.json({ messages: cleanMessages(((chat && chat.messages) || []).slice(-50)) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
