@@ -7,6 +7,7 @@ export type Destination = {
   emoji: string;
   color: string; // fallback background jab photo na ho
   image?: ImageSourcePropType;
+  landmark?: string; // what the photo shows, used as its caption
   blurb: string;
   highlights: string[];
   tags: string[]; // INTERESTS keys, used for the personal match
@@ -21,6 +22,7 @@ export const DESTINATIONS: Destination[] = [
     emoji: '🏔️',
     color: '#0f766e',
     image: require('../../assets/destinations/islamabad.jpg'),
+    landmark: 'Pakistan Monument',
     blurb: 'A green capital at the foot of the Margalla Hills, with viewpoints, trails and calm city life.',
     highlights: ['Faisal Mosque', 'Daman-e-Koh', 'Pakistan Monument'],
     tags: ['religious', 'viewpoints', 'nature_parks', 'outdoor_adventure', 'museums_art'],
@@ -32,6 +34,7 @@ export const DESTINATIONS: Destination[] = [
     emoji: '🕌',
     color: '#b45309',
     image: require('../../assets/destinations/lahore.jpg'),
+    landmark: 'Badshahi Mosque',
     blurb: 'The cultural heart of Pakistan: Mughal monuments, old city lanes and legendary food streets.',
     highlights: ['Badshahi Mosque', 'Lahore Fort', 'Food Street'],
     tags: ['history_heritage', 'religious', 'food_cafes', 'shopping_markets', 'nature_parks'],
@@ -43,6 +46,7 @@ export const DESTINATIONS: Destination[] = [
     emoji: '🏖️',
     color: '#115e59',
     image: require('../../assets/destinations/karachi.jpg'),
+    landmark: 'Mazar-e-Quaid',
     blurb: 'A coastal metropolis with beaches, colonial architecture and a lively food scene.',
     highlights: ['Clifton Beach', 'Mohatta Palace', 'Frere Hall'],
     tags: ['waterfront_beach', 'history_heritage', 'museums_art', 'food_cafes', 'family_entertainment'],
@@ -54,6 +58,7 @@ export const DESTINATIONS: Destination[] = [
     emoji: '🏰',
     color: '#7c3aed',
     image: require('../../assets/destinations/multan.jpg'),
+    landmark: 'Ghanta Ghar',
     blurb: 'The city of saints, known for shrines with blue tilework, an old fort and busy bazaars.',
     highlights: ['Shah Rukn-e-Alam Shrine', 'Multan Fort', 'Hussain Agahi Bazaar'],
     tags: ['religious', 'history_heritage', 'shopping_markets'],

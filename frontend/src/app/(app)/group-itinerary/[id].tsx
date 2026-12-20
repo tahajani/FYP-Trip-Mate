@@ -1,48 +1,48 @@
+// One group trip (id = group id, ?itineraryId = which trip; default the latest).
+// Shows: photo header, fairness card (how much the plan fits each member), day tabs, map,
+// and for every place a short "why it is here" (everyone likes it / whose turn it was) with each member's match.
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import api from '../../../services/api';
 import LeafletMap from '../../../components/LeafletMap';
 import { MapMarker } from '../../../components/leafletHtml';
 import { confirmAction, errMsg } from '../../../components/ui';
+import { FairnessCard, MemberScore, PlaceWhy, Satisfaction, ScoreLegend, useGroupNames } from '../../../components/GroupWhy';
 import { deleteGroupTrip, fetchGroupTrip, fetchGroupTrips, regenerateGroupTrip, regionName } from '../../../services/groupTrips';
+import { cityImage } from '../../../constants/destinations';
+import { formatDay, formatShort } from '../../../utils/dates';
+import { categoryLabel } from '../../../utils/labels';
 
-type MemberScore = { userId: string; score: number };
 type Place = {
   name: string; kind?: string; location?: { lat: number; lon: number };
   visitMinutes?: number; travelMinutesFromPrevious?: number;
   source?: 'consensus' | 'roundrobin' | 'solo' | 'manual';
-  selectedFor?: string | null; memberScores?: MemberScore[]; reason?: string; minScore?: number; score?: number;
+  selectedFor?: string | null; memberScores?: MemberScore[]; reason?: string; matched?: string[];
 };
-type Day = { day: number; date?: string; places: Place[]; capacityMinutes?: number; visitMinutes?: number; travelMinutes?: number };
-type Sat = { userId: string; avgScore: number; cumSat?: number };
-type Itin = { _id: string; regionSlug?: string; days: Day[]; satisfaction?: Sat[]; warnings?: string[]; startDate?: string; endDate?: string; travelTimeSource?: string };
+type Day = { day: number; date?: string; places: Place[] };
+type Itin = {
+  _id: string; regionSlug?: string; days: Day[]; satisfaction?: Satisfaction[]; warnings?: string[];
+  startDate?: string; endDate?: string; travelTimeSource?: string;
+};
 
+const TEAL = '#0f766e';
 const DAY_COLORS = ['#0f766e', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
 const colorOf = (d: number) => DAY_COLORS[(d - 1) % DAY_COLORS.length];
-const pct = (x?: number) => Math.round((x ?? 0) * 100);
-const label = (k?: string) => (k ? k.replace(/_/g, ' ') : '');
-
-function Bar({ value, color }: { value: number; color: string }) {
-  return (
-    <View style={s.barBg}>
-      <View style={[s.barFill, { width: `${Math.min(100, Math.max(0, value * 100))}%`, backgroundColor: color }]} />
-    </View>
-  );
-}
 
 export default function GroupItineraryScreen() {
-  // id = group id; itineraryId = which trip of the group (default: the latest one)
   const { id, itineraryId } = useLocalSearchParams<{ id: string; itineraryId?: string }>();
   const router = useRouter();
   const [it, setIt] = useState<Itin | null>(null);
-  const [names, setNames] = useState<Record<string, string>>({});
   const [isOwner, setIsOwner] = useState(false);
   const [tripCount, setTripCount] = useState(0);
+  const [sel, setSel] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+    const [memberNames, setMemberNames] = useState<Record<string, string>>({});
+      const [refreshing, setRefreshing] = useState(false);
+  const nameOf = useGroupNames(String(id), memberNames);
 
   useEffect(() => {
     let alive = true;
@@ -50,24 +50,22 @@ export default function GroupItineraryScreen() {
       try {
         const list = await fetchGroupTrips(String(id));
         const wanted = itineraryId ? String(itineraryId) : list.latestId ?? list.trips[0]?.id;
-        if (!wanted) throw new Error('No itinerary yet');
+        if (!wanted) throw new Error('No trip yet');
         const one = await fetchGroupTrip(String(id), wanted);
-        if (alive) { setIt(one.itinerary); setIsOwner(one.isOwner); setTripCount(list.trips.length); }
+        if (alive) {
+          setIt(one.itinerary);
+          setIsOwner(one.isOwner);
+          setMemberNames(one.memberNames ?? {});
+          setTripCount(list.trips.length);
+          setSel((cur) => (one.itinerary.days.some((d: Day) => d.day === cur) ? cur : one.itinerary.days[0]?.day ?? 1));
+        }
       } catch (e) {
-        if (alive) setError(errMsg(e, 'Could not load the itinerary'));
+        if (alive) setError(errMsg(e, 'Could not load the trip'));
       } finally {
-        if (alive) setLoading(false);
-      }
-      try {
-        const { data: g } = await api.get(`/groups/${id}`);
-        const map: Record<string, string> = {};
-        (g.members || []).forEach((m: any) => {
-          const u = m.userId;
-          if (u && typeof u === 'object') map[String(u._id)] = u.name || 'Member';
-        });
-        if (alive) setNames(map);
-      } catch {
-        /* names are optional */
+                if (alive) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     })();
     return () => { alive = false; };
@@ -99,174 +97,233 @@ export default function GroupItineraryScreen() {
       }
     });
 
-  const nameOf = (uid?: string | null) => (uid && names[String(uid)]) || 'a member';
-
+  const day = it?.days.find((d) => d.day === sel);
   const markers: MapMarker[] = useMemo(
     () =>
-      (it?.days ?? []).flatMap((d) =>
-        d.places
-          .filter((p) => p.location && Number.isFinite(p.location.lat) && Number.isFinite(p.location.lon))
-          .map((p, i) => ({ lat: p.location!.lat, lon: p.location!.lon, label: p.name, num: i + 1, color: colorOf(d.day) }))
-      ),
-    [it]
+      (day?.places ?? [])
+        .filter((p) => p.location && Number.isFinite(p.location.lat) && Number.isFinite(p.location.lon))
+        .map((p, i) => ({ lat: p.location!.lat, lon: p.location!.lon, label: p.name, num: i + 1, color: colorOf(sel) })),
+    [day, sel]
   );
 
-  if (loading) return <ActivityIndicator style={{ marginTop: 80 }} />;
+  if (loading) return <ActivityIndicator style={{ marginTop: 80 }} color={TEAL} />;
 
-  const header = (
-    <>
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as any))}>
-        <Text style={s.link}>← Back</Text>
-      </Pressable>
-      <Text style={s.title}>{it?.regionSlug ? `${regionName(it.regionSlug)} group trip` : 'Group itinerary'}</Text>
-      {tripCount > 1 && (
-        <Pressable onPress={() => router.push(`/group-trips/${id}?list=1` as any)}>
-          <Text style={s.link}>All {tripCount} trips of this group ›</Text>
-        </Pressable>
-      )}
-    </>
-  );
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/' as any));
 
   if (!it) {
     return (
-      <View style={s.container}>
-        {header}
-        <Text style={s.muted}>{error ?? 'No itinerary yet.'}</Text>
-        <Text style={s.muted}>The group owner can generate one from the group page.</Text>
+      <View style={s.emptyScreen}>
+        <Pressable onPress={back} style={s.backDark}><Text style={s.backDarkText}>←</Text></Pressable>
+        <Text style={{ fontSize: 44, marginTop: 30 }}>🗺️</Text>
+        <Text style={s.emptyTitle}>No group trip yet</Text>
+        <Text style={s.emptyText}>{error ?? 'The group owner can plan one.'}</Text>
       </View>
     );
   }
 
+  const placeCount = it.days.reduce((a, d) => a + d.places.length, 0);
+  const everyone = it.days.reduce((a, d) => a + d.places.filter((p) => p.source === 'consensus').length, 0);
+  const img = cityImage(it.regionSlug);
+  const visit = (day?.places ?? []).reduce((a, p) => a + (p.visitMinutes ?? 0), 0);
+  const travel = (day?.places ?? []).reduce((a, p) => a + (p.travelMinutesFromPrevious ?? 0), 0);
+
+  const heroInner = (
+    <View style={s.heroShade}>
+      <View style={s.heroTop}>
+        <Pressable onPress={back} style={s.back}><Text style={s.backText}>←</Text></Pressable>
+        <View style={s.groupTag}><Text style={s.groupTagText}>👥 Group trip</Text></View>
+      </View>
+      <View>
+        <Text style={s.heroCity}>{regionName(it.regionSlug)}</Text>
+        {it.startDate && it.endDate && (
+          <Text style={s.heroDates}>{formatDay(it.startDate)} – {formatDay(it.endDate)}</Text>
+        )}
+      </View>
+    </View>
+  );
+
   return (
-    <ScrollView contentContainerStyle={s.container}>
-      {header}
-      {it.startDate && it.endDate && <Text style={s.muted}>{it.startDate} to {it.endDate} · {it.days.length} days</Text>}
-      {error && <Text style={s.warn}>{error}</Text>}
+        <ScrollView
+      style={{ backgroundColor: '#f7f6f2' }}
+      contentContainerStyle={s.page}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => { setRefreshing(true); setError(null); setReloadKey((k) => k + 1); }}
+          colors={["#0f766e"]}
+          tintColor="#0f766e"
+        />
+      }
+    >
+      {img ? (
+        <ImageBackground source={img} resizeMode="cover" style={s.hero} imageStyle={{ width: '100%', height: '100%' }}>{heroInner}</ImageBackground>
+      ) : (
+        <View style={[s.hero, { backgroundColor: '#134e4a' }]}>{heroInner}</View>
+      )}
 
-      {isOwner && (
-        <View style={s.actions}>
-          <Pressable style={s.action} onPress={() => router.push(`/itinerary/${it._id}` as any)} disabled={busy}>
-            <Text style={s.actionText}>Edit</Text>
-          </Pressable>
-          <Pressable style={s.action} onPress={regenerate} disabled={busy}>
-            <Text style={s.actionText}>{busy ? 'Working…' : 'Regenerate'}</Text>
-          </Pressable>
-          <Pressable style={[s.action, s.danger]} onPress={remove} disabled={busy}>
-            <Text style={[s.actionText, { color: '#b91c1c' }]}>Delete</Text>
-          </Pressable>
+      <View style={s.body}>
+        {/* quick numbers */}
+        <View style={s.stats}>
+          <Stat n={it.days.length} label="days" />
+          <Stat n={placeCount} label="places" />
+          <Stat n={everyone} label="everyone likes" />
+          <Stat n={it.satisfaction?.length ?? 0} label="members" />
         </View>
-      )}
 
-      {markers.length > 0 && <LeafletMap markers={markers} height={260} />}
-      {it.travelTimeSource === 'haversine' && (
-        <Text style={s.warn}>Travel times are estimates (straight-line distance), road data was not available.</Text>
-      )}
+        {isOwner && (
+          <View style={s.actions}>
+            <Pressable style={[s.action, s.actionMain]} onPress={() => router.push(`/itinerary/${it._id}?edit=1` as any)} disabled={busy}>
+              <Text style={[s.actionText, { color: '#fff' }]}>✎ Edit</Text>
+            </Pressable>
+            <Pressable style={s.action} onPress={regenerate} disabled={busy}>
+              <Text style={s.actionText}>{busy ? 'Working…' : '↻ Regenerate'}</Text>
+            </Pressable>
+            <Pressable style={[s.action, { borderColor: '#fecaca' }]} onPress={remove} disabled={busy}>
+              <Text style={[s.actionText, { color: '#b91c1c' }]}>Delete</Text>
+            </Pressable>
+          </View>
+        )}
+        {tripCount > 1 && (
+          <Pressable onPress={() => router.push(`/group-trips/${id}?list=1` as any)}>
+            <Text style={s.link}>All {tripCount} trips of this group ›</Text>
+          </Pressable>
+        )}
+        {error && <Text style={s.error}>{error}</Text>}
 
-      {/* Fairness: how well the plan fits each member */}
-      {!!it.satisfaction?.length && (
-        <View style={s.box}>
-          <Text style={s.h2}>How well the plan fits each member</Text>
-          <Text style={s.muted}>Average match score of the chosen places for each member.</Text>
-          {it.satisfaction.map((m) => (
-            <View key={m.userId} style={{ marginTop: 8 }}>
-              <View style={s.rowBetween}>
-                <Text style={s.name}>{nameOf(m.userId)}</Text>
-                <Text style={s.name}>{pct(m.avgScore)}%</Text>
-              </View>
-              <Bar value={m.avgScore} color="#0f766e" />
-            </View>
-          ))}
-        </View>
-      )}
+        <FairnessCard satisfaction={it.satisfaction} nameOf={nameOf} />
 
-      {!!it.warnings?.length && (
-        <View style={[s.box, { backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}>
-          <Text style={s.h2}>Notes</Text>
-          {it.warnings.map((w, i) => <Text key={i} style={s.note}>• {w}</Text>)}
-        </View>
-      )}
+        {/* days */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 18 }} contentContainerStyle={{ gap: 8 }}>
+          {it.days.map((d) => {
+            const on = d.day === sel;
+            return (
+              <Pressable key={d.day} style={[s.dayTab, on && { backgroundColor: colorOf(d.day), borderColor: colorOf(d.day) }]} onPress={() => setSel(d.day)}>
+                <Text style={[s.dayTabText, on && { color: '#fff' }]}>Day {d.day}</Text>
+                {d.date && <Text style={[s.dayTabDate, on && { color: '#fff' }]}>{formatShort(d.date)}</Text>}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
-      {it.days.map((day) => (
-        <View key={day.day} style={{ marginTop: 18 }}>
-          <Text style={[s.dayTitle, { color: colorOf(day.day) }]}>
-            Day {day.day}{day.date ? ` · ${day.date}` : ''}
-          </Text>
-          <Text style={s.muted}>
-            {day.places.length} places · visit {day.visitMinutes ?? 0} min · travel {Math.round(day.travelMinutes ?? 0)} min
-            {day.capacityMinutes ? ` · capacity ${day.capacityMinutes} min` : ''}
-          </Text>
+        {markers.length > 0 && (
+          <View style={s.mapWrap}><LeafletMap markers={markers} height={230} /></View>
+        )}
 
-          {day.places.length === 0 && <Text style={s.muted}>No places on this day.</Text>}
-          {day.places.map((p, i) => (
-            <View key={`${day.day}-${i}`} style={s.card}>
-              <View style={s.cardTop}>
-                <View style={[s.badge, { backgroundColor: colorOf(day.day) }]}><Text style={s.badgeText}>{i + 1}</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.placeName}>{p.name}</Text>
-                  <Text style={s.muted}>
-                    {label(p.kind)} · {p.visitMinutes ?? 0} min{i > 0 ? ` · ${Math.round(p.travelMinutesFromPrevious ?? 0)} min travel` : ''}
-                  </Text>
-                </View>
-              </View>
-
-              {p.source === 'consensus' && <Text style={[s.pill, s.pillGreen]}>Everyone likes this place</Text>}
-              {p.source === 'roundrobin' && <Text style={[s.pill, s.pillOrange]}>Picked for {nameOf(p.selectedFor)}</Text>}
-              {!!p.reason && <Text style={s.reason}>{p.reason}</Text>}
-
-              {!!p.memberScores?.length && (
-                <View style={{ marginTop: 8 }}>
-                  {p.memberScores.map((m) => (
-                    <View key={m.userId} style={s.scoreRow}>
-                      <Text style={s.scoreName} numberOfLines={1}>{nameOf(m.userId)}</Text>
-                      <View style={{ flex: 1 }}><Bar value={m.score} color={m.score >= 0.5 ? '#16a34a' : '#ea580c'} /></View>
-                      <Text style={s.scoreVal}>{pct(m.score)}%</Text>
+        {day && (
+          <>
+            <Text style={s.daySummary}>
+              {day.places.length} places · {Math.round(visit / 60 * 10) / 10} h visiting · {Math.round(travel)} min on the road
+            </Text>
+            {day.places.length === 0 && <Text style={s.muted}>No places on this day.</Text>}
+            {day.places.map((p, i) => (
+              <View key={`${day.day}-${i}`} style={s.placeWrap}>
+                {i > 0 && (
+                  <View style={s.leg}>
+                    <View style={s.legLine} />
+                    <Text style={s.legText}>🚗 {Math.round(p.travelMinutesFromPrevious ?? 0)} min</Text>
+                  </View>
+                )}
+                <View style={s.place}>
+                  <View style={s.placeTop}>
+                    <View style={[s.num, { backgroundColor: colorOf(day.day) }]}><Text style={s.numText}>{i + 1}</Text></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.placeName}>{p.name}</Text>
+                      <Text style={s.placeMeta}>
+                        {categoryLabel(p.matched?.[0] ?? '') || (p.kind ?? '').replace(/_/g, ' ')} · {p.visitMinutes ?? 0} min
+                      </Text>
                     </View>
-                  ))}
-                  {p.minScore != null && <Text style={s.muted}>Least happy member: {pct(p.minScore)}%</Text>}
+                  </View>
+                  <PlaceWhy place={p} nameOf={nameOf} />
                 </View>
-              )}
-            </View>
-          ))}
-        </View>
-      ))}
+              </View>
+            ))}
+            <ScoreLegend />
+          </>
+        )}
 
-      <Pressable style={s.chatBtn} onPress={() => router.push(`/group-chat/${id}` as any)}>
-        <Text style={s.chatBtnText}>Discuss in group chat</Text>
-      </Pressable>
+        {!!it.warnings?.length && (
+          <View style={s.notes}>
+            {it.warnings.map((w, i) => <Text key={i} style={s.note}>• {w}</Text>)}
+          </View>
+        )}
+
+        <View style={s.bottomRow}>
+          <Pressable style={[s.bottomBtn, { backgroundColor: TEAL }]} onPress={() => router.push(`/group-chat/${id}` as any)}>
+            <Text style={s.bottomBtnText}>💬 Discuss in chat</Text>
+          </Pressable>
+          <Pressable style={[s.bottomBtn, { backgroundColor: '#0f172a' }]} onPress={() => router.push(`/assistant?groupId=${id}` as any)}>
+            <Text style={s.bottomBtnText}>✨ Ask AI why</Text>
+          </Pressable>
+        </View>
+      </View>
     </ScrollView>
   );
 }
 
+function Stat({ n, label }: { n: number; label: string }) {
+  return (
+    <View style={s.stat}>
+      <Text style={s.statN}>{n}</Text>
+      <Text style={s.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  container: { padding: 20, paddingTop: 48, paddingBottom: 60, backgroundColor: '#f8fafc', width: '100%', maxWidth: 900, alignSelf: 'center' },
-  link: { color: '#0f766e', fontWeight: '600' },
-  title: { fontSize: 24, fontWeight: '800', color: '#0f172a', marginVertical: 8 },
-  muted: { color: '#64748b', fontSize: 13, marginTop: 2 },
-  warn: { color: '#92400e', fontSize: 13, marginTop: 8 },
-  box: { marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
-  h2: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  name: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
-  note: { color: '#92400e', fontSize: 13, marginTop: 4 },
-  barBg: { height: 8, borderRadius: 4, backgroundColor: '#e2e8f0', overflow: 'hidden' },
-  barFill: { height: 8, borderRadius: 4 },
-  dayTitle: { fontSize: 20, fontWeight: '800' },
-  card: { marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
-  cardTop: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  badge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: '#fff', fontWeight: '800', fontSize: 12 },
-  placeName: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
-  pill: { alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
-  pillGreen: { backgroundColor: '#dcfce7', color: '#166534' },
-  pillOrange: { backgroundColor: '#ffedd5', color: '#9a3412' },
-  reason: { marginTop: 6, color: '#334155', fontSize: 13 },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  scoreName: { width: 90, fontSize: 12, color: '#475569' },
-  scoreVal: { width: 38, textAlign: 'right', fontSize: 12, color: '#475569' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 6 },
-  action: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
-  actionText: { fontWeight: '700', color: '#0f172a', fontSize: 13 },
-  danger: { borderColor: '#fecaca' },
-  chatBtn: { marginTop: 24, backgroundColor: '#0f766e', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  chatBtnText: { color: '#fff', fontWeight: '800' },
+  page: { paddingBottom: 60 },
+  hero: { height: 230, width: '100%' },
+  heroShade: { flex: 1, padding: 20, paddingTop: 44, justifyContent: 'space-between', backgroundColor: 'rgba(15,23,42,0.4)' },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  back: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' },
+  backText: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
+  groupTag: { backgroundColor: '#ede9fe', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  groupTagText: { color: '#6d28d9', fontWeight: '800', fontSize: 12.5 },
+  heroCity: { color: '#fff', fontSize: 32, fontWeight: '800' },
+  heroDates: { color: 'rgba(255,255,255,0.9)', fontWeight: '600', marginTop: 2 },
+
+  body: { paddingHorizontal: 20, marginTop: -26, width: '100%', maxWidth: 860, alignSelf: 'center' },
+  stats: {
+    flexDirection: 'row', backgroundColor: '#fff', borderRadius: 20, paddingVertical: 14,
+    shadowColor: '#0f172a', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3,
+  },
+  stat: { flex: 1, alignItems: 'center' },
+  statN: { fontSize: 20, fontWeight: '800', color: '#0f172a' },
+  statLabel: { fontSize: 11.5, color: '#64748b', marginTop: 2, textAlign: 'center' },
+
+  actions: { flexDirection: 'row', gap: 8, marginTop: 14, flexWrap: 'wrap' },
+  action: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: '#fff' },
+  actionMain: { backgroundColor: TEAL, borderColor: TEAL },
+  actionText: { fontWeight: '800', color: '#0f172a', fontSize: 13 },
+  link: { color: TEAL, fontWeight: '700', marginTop: 12 },
+  error: { color: '#b91c1c', marginTop: 10 },
+
+  dayTab: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#fff', alignItems: 'center' },
+  dayTabText: { fontWeight: '800', color: '#0f172a' },
+  dayTabDate: { fontSize: 11, color: '#64748b', marginTop: 1 },
+  mapWrap: { borderRadius: 18, overflow: 'hidden', marginTop: 14 },
+  daySummary: { color: '#475569', fontWeight: '600', marginTop: 14, marginBottom: 4 },
+  muted: { color: '#64748b', marginTop: 8 },
+
+  placeWrap: {},
+  leg: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 26, height: 30 },
+  legLine: { width: 2, height: 30, backgroundColor: '#e2e8f0' },
+  legText: { color: '#94a3b8', fontSize: 12, fontWeight: '600' },
+  place: { backgroundColor: '#fff', borderRadius: 18, padding: 14, borderWidth: 1, borderColor: '#e7e5e4', marginTop: 6 },
+  placeTop: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  num: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  numText: { color: '#fff', fontWeight: '800' },
+  placeName: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
+  placeMeta: { color: '#64748b', fontSize: 12.5, marginTop: 2, textTransform: 'capitalize' },
+
+  notes: { backgroundColor: '#fffbeb', borderRadius: 14, padding: 12, marginTop: 16, borderWidth: 1, borderColor: '#fde68a' },
+  note: { color: '#92400e', fontSize: 13, marginTop: 2 },
+  bottomRow: { flexDirection: 'row', gap: 10, marginTop: 22 },
+  bottomBtn: { flex: 1, borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
+  bottomBtnText: { color: '#fff', fontWeight: '800' },
+
+  emptyScreen: { flex: 1, alignItems: 'center', padding: 20, paddingTop: 48, backgroundColor: '#f7f6f2' },
+  backDark: { alignSelf: 'flex-start', width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  backDarkText: { fontSize: 18, fontWeight: '700' },
+  emptyTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a', marginTop: 8 },
+  emptyText: { color: '#64748b', marginTop: 4, textAlign: 'center' },
 });

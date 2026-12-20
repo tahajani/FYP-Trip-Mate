@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import GroupPolls from '../../../components/GroupPolls';
 import api from '../../../services/api';
 import { getAuthToken, userIdFromToken } from '../../../services/authToken';
 import { confirmAction, errMsg, ui } from '../../../components/ui';
 import SuggestedCompanions from '../../../components/SuggestedCompanions';
+import { categoryLabel } from '../../../utils/labels';
 
 type Member = {
   userId: string | { _id: string; name?: string; email?: string } | null; // populated or plain id
@@ -13,7 +14,8 @@ type Member = {
 };
 type Group = {
   _id: string; name: string; ownerId: string | { _id: string }; members: Member[]; maxMembers: number;
-  inviteCode?: string; regionSlug?: string; days?: number; latestItineraryId?: string | null;
+  regionSlug?: string; days?: number; latestItineraryId?: string | null;
+  joinRequests?: { userId: { _id: string; name?: string; interests?: string[] } | null; createdAt?: string }[]; // owner only
 };
 
 const uid = (x: any) => String(typeof x === 'object' && x ? x._id : x);
@@ -34,12 +36,10 @@ export default function GroupDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [email, setEmail] = useState('');
-  const [region, setRegion] = useState('');
-  const [regions, setRegions] = useState<{ slug: string; name?: string }[]>([]);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  const [startDate, setStartDate] = useState(''); // YYYY-MM-DD
-  const [endDate, setEndDate] = useState('');
+    const [refreshing, setRefreshing] = useState(false);
+  const [pollsKey, setPollsKey] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -48,7 +48,6 @@ export default function GroupDetailScreen() {
       setMyId(t ? userIdFromToken(t) : null);
       const { data } = await api.get(`/groups/${id}`);
       setGroup(data);
-      if (data.regionSlug) setRegion((cur) => cur || data.regionSlug);
     } catch (e) {
       setError(errMsg(e, 'Could not load the group'));
     } finally {
@@ -57,16 +56,13 @@ export default function GroupDetailScreen() {
   }, [id]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  // cities that can be planned (seeded); the owner picks one for every new itinerary
-  useEffect(() => {
-    api.get('/places/regions')
-      .then(({ data }) => {
-        setRegions(data);
-        setRegion((cur) => cur || data[0]?.slug || '');
-      })
-      .catch(() => {});
-  }, []);
+    // pull down to refresh: members, join requests and polls
+  const onRefresh = async () => {
+    setRefreshing(true);
+    setPollsKey((k) => k + 1);
+    await load();
+    setRefreshing(false);
+  };
 
   // runs one action, then reloads the group
   const act = async (fn: () => Promise<any>, ok?: string) => {
@@ -124,19 +120,15 @@ export default function GroupDetailScreen() {
     );
   };
 
-  const generate = () =>
-    act(async () => {
-      // the chosen city is sent every time, so each new itinerary can be for a different city
-      const body: any = { startDate: startDate.trim(), endDate: endDate.trim(), regionSlug: region };
-      const { data } = await api.post(`/groups/${id}/itinerary`, body);
-      // open the trip that was just made; it is also added to the group's trip list
-      router.push(`/group-itinerary/${id}?itineraryId=${data.itinerary._id}` as any);
-    }, 'Group itinerary generated.');
-
-  const cannotGenerate = !canGenerate || busy || !region || !startDate.trim() || !endDate.trim();
+  const answerRequest = (userId: string, decision: 'approve' | 'reject') =>
+    act(() => api.post(`/groups/${id}/requests/${userId}/${decision}`), decision === 'approve' ? 'Member added.' : 'Request declined.');
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#f8fafc' }} contentContainerStyle={{ padding: 20, paddingTop: 48 }}>
+        <ScrollView
+      style={{ flex: 1, backgroundColor: '#f8fafc' }}
+      contentContainerStyle={{ padding: 20, paddingTop: 48 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#0f766e"]} tintColor="#0f766e" />}
+    >
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/groups'))}>
         <Text style={ui.link}>← Back</Text>
       </Pressable>
@@ -217,15 +209,41 @@ export default function GroupDetailScreen() {
         </>
       )}
 
+      {/* join requests from Discover (owner only) */}
+      {isOwner && !!group.joinRequests?.length && (
+        <>
+          <Text style={ui.h2}>Want to join ({group.joinRequests.length})</Text>
+          {group.joinRequests.map((r) => {
+            const u = r.userId;
+            if (!u) return null;
+            return (
+              <View key={u._id} style={[ui.card, { borderColor: '#fcd34d', backgroundColor: '#fffbeb' }]}>
+                <Text style={ui.cardTitle}>{u.name ?? 'A traveller'}</Text>
+                {!!u.interests?.length && (
+                  <Text style={ui.muted} numberOfLines={2}>Likes {u.interests.slice(0, 4).map(categoryLabel).join(', ')}</Text>
+                )}
+                <View style={[ui.row, { marginTop: 10 }]}>
+                  <Pressable
+                    style={[ui.btn, { flex: 1 }, (busy || accepted.length >= group.maxMembers) && { opacity: 0.5 }]}
+                    disabled={busy || accepted.length >= group.maxMembers}
+                    onPress={() => answerRequest(u._id, 'approve')}
+                  >
+                    <Text style={ui.btnText}>Accept</Text>
+                  </Pressable>
+                  <Pressable style={[ui.btnGhost, { flex: 1 }]} disabled={busy} onPress={() => answerRequest(u._id, 'reject')}>
+                    <Text style={ui.btnGhostText}>Decline</Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </>
+      )}
+
       {/* owner tools */}
       {isOwner && (
         <>
           <Text style={ui.h2}>Invite a friend</Text>
-          {group.inviteCode && (
-            <Text style={ui.muted} selectable>
-              Invite code: <Text style={{ fontWeight: '800', color: '#0f172a' }}>{group.inviteCode}</Text> (share it so friends can join directly)
-            </Text>
-          )}
           <View style={[ui.row, { marginTop: 8 }]}>
             <TextInput
               style={[ui.input, { flex: 1, marginBottom: 0 }]}
@@ -250,7 +268,7 @@ export default function GroupDetailScreen() {
 
       {/* itineraries */}
       <Text style={ui.h2}>Group itinerary</Text>
-      <GroupPolls groupId={String(id)} />
+      <GroupPolls groupId={String(id)} refreshKey={pollsKey} />
       {group.latestItineraryId ? (
         <Pressable style={[ui.btn, { marginBottom: 10 }]} onPress={() => router.push(`/group-trips/${id}?list=1` as any)}>
           <Text style={ui.btnText}>View group trips</Text>
@@ -261,31 +279,17 @@ export default function GroupDetailScreen() {
 
       {isOwner ? (
         <View style={{ marginTop: 8 }}>
-          <Text style={[ui.muted, { marginBottom: 6 }]}>City for the next itinerary (earlier trips keep their own city)</Text>
-          <View style={[ui.row, { flexWrap: 'wrap', marginBottom: 10 }]}>
-            {regions.map((r) => (
-              <Pressable
-                key={r.slug}
-                onPress={() => setRegion(r.slug)}
-                style={{
-                  paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1,
-                  borderColor: region === r.slug ? '#0f766e' : '#cbd5e1', backgroundColor: region === r.slug ? '#0f766e' : '#fff',
-                }}
-              >
-                <Text style={{ fontWeight: '600', color: region === r.slug ? '#fff' : '#0f172a' }}>{r.name ?? r.slug}</Text>
-              </Pressable>
-            ))}
-            {regions.length === 0 && <Text style={ui.muted}>No city is loaded yet.</Text>}
-          </View>
-          <TextInput style={ui.input} value={startDate} onChangeText={setStartDate} placeholder="Start date YYYY-MM-DD" autoCapitalize="none" />
-          <TextInput style={ui.input} value={endDate} onChangeText={setEndDate} placeholder="End date YYYY-MM-DD" autoCapitalize="none" />
-          <Pressable style={[ui.btnGhost, cannotGenerate && { opacity: 0.5 }]} disabled={cannotGenerate} onPress={generate}>
-            <Text style={ui.btnGhostText}>{busy ? 'Working...' : group.latestItineraryId ? 'Generate a new itinerary' : 'Generate itinerary'}</Text>
+          <Pressable
+            style={[ui.btnGhost, !canGenerate && { opacity: 0.5 }]}
+            disabled={!canGenerate}
+            onPress={() => router.push(`/plan-trip?mode=group&groupId=${id}` as any)}
+          >
+            <Text style={ui.btnGhostText}>🗺️ Plan a group trip</Text>
           </Pressable>
-          {!canGenerate && <Text style={ui.muted}>At least 2 members must accept before an itinerary can be generated.</Text>}
+          {!canGenerate && <Text style={[ui.muted, { marginTop: 6 }]}>At least 2 members are needed to plan a trip.</Text>}
         </View>
       ) : (
-        <Text style={ui.muted}>Only the group owner can generate an itinerary.</Text>
+        <Text style={ui.muted}>Only the group owner can plan a trip.</Text>
       )}
 
       {/* chat + leave */}

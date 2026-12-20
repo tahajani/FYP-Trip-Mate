@@ -26,7 +26,7 @@ export async function fetchGroupTrips(groupId: string): Promise<GroupTripList> {
 
 export async function fetchGroupTrip(groupId: string, itineraryId: string) {
   const { data } = await api.get(`/groups/${groupId}/itineraries/${itineraryId}`);
-  return data as { itinerary: any; isOwner: boolean; isLatest: boolean };
+    return data as { itinerary: any; isOwner: boolean; isLatest: boolean; memberNames?: Record<string, string> };
 }
 
 export async function regenerateGroupTrip(groupId: string, itineraryId: string) {

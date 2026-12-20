@@ -5,7 +5,10 @@ import api from '../services/api';
 import { confirmAction, errMsg, ui } from './ui';
 import { cityImage, cityInfo } from '../constants/destinations';
 
-type Trip = { _id: string; regionSlug?: string; dayCount?: number; startDate?: string; type?: string; groupId?: string | null };
+type Trip = {
+  _id: string; regionSlug?: string; dayCount?: number; startDate?: string; type?: string;
+  groupId?: string | null; groupName?: string | null; isOwner?: boolean;
+};
 
 const pretty = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Trip');
 
@@ -81,11 +84,22 @@ export default function TripsSection() {
                 {t.dayCount ?? '?'} day{t.dayCount === 1 ? '' : 's'}
                 {t.startDate ? ` · ${t.startDate}` : ''}
               </Text>
-              {t.type === 'group' && <Text style={[ui.badge, { alignSelf: 'flex-start', marginTop: 6 }]}>Group trip</Text>}
+              {/* every trip says whose it is: Solo (mine) or Group (with the group's name) */}
+              <Text
+                style={[
+                  ui.badge,
+                  { alignSelf: 'flex-start', marginTop: 6 },
+                  t.type === 'group' ? { backgroundColor: '#ede9fe', color: '#6d28d9' } : { backgroundColor: '#ccfbf1', color: '#115e59' },
+                ]}
+              >
+                {t.type === 'group' ? `👥 Group${t.groupName ? ` · ${t.groupName}` : ''}` : '🧍 Solo'}
+              </Text>
             </View>
-            <Pressable onPress={() => remove(t)} disabled={deletingId === t._id} hitSlop={8}>
-              <Text style={{ color: '#b91c1c', fontWeight: '700' }}>{deletingId === t._id ? '...' : 'Delete'}</Text>
-            </Pressable>
+            {t.isOwner !== false && (
+              <Pressable onPress={() => remove(t)} disabled={deletingId === t._id} hitSlop={8}>
+                <Text style={{ color: '#b91c1c', fontWeight: '700' }}>{deletingId === t._id ? '...' : 'Delete'}</Text>
+              </Pressable>
+            )}
           </View>
         </Pressable>
       ))}

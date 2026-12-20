@@ -1,8 +1,7 @@
 // All trips of one group (id = group id), newest first.
 // One trip only: it opens straight away. Several: a list with View for everyone and Edit / Regenerate / Delete for the owner.
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { confirmAction, errMsg, ui } from '../../../components/ui';
 import {
   deleteGroupTrip, fetchGroupTrips, GroupTripList, GroupTripSummary, groupTripPath, regenerateGroupTrip, regionName,
@@ -19,7 +18,7 @@ export default function GroupTripsScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
+    const [refreshing, setRefreshing] = useState(false);
   // ?list=1 keeps the list even when there is one trip (used by "All trips" on the trip screen)
   const load = useCallback(async (allowJump: boolean) => {
     setError(null);
@@ -38,6 +37,12 @@ export default function GroupTripsScreen() {
   }, [id, list, router]);
 
   useFocusEffect(useCallback(() => { load(true); }, [load]));
+    // pull down to refresh the list (stays on the list, no jump to a single trip)
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load(false);
+    setRefreshing(false);
+  };
 
   const regenerate = (t: GroupTripSummary) =>
     confirmAction('Regenerate trip', `Build the ${regionName(t.regionSlug)} trip again with the current members? Manual edits will be lost.`, async () => {
@@ -75,7 +80,10 @@ export default function GroupTripsScreen() {
   const isOwner = Boolean(data?.isOwner);
 
   return (
-    <ScrollView contentContainerStyle={s.container}>
+        <ScrollView
+      contentContainerStyle={s.container}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#0f766e"]} tintColor="#0f766e" />}
+    >
       <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace(`/groups/${id}` as any))}>
         <Text style={ui.link}>← Back</Text>
       </Pressable>
@@ -124,7 +132,7 @@ export default function GroupTripsScreen() {
               </Pressable>
               {isOwner && (
                 <>
-                  <Pressable style={s.action} onPress={() => router.push(`/itinerary/${t.id}` as any)} disabled={busy}>
+                                    <Pressable style={s.action} onPress={() => router.push(`/itinerary/${t.id}?edit=1` as any)} disabled={busy}>
                     <Text style={s.actionText}>Edit</Text>
                   </Pressable>
                   <Pressable style={s.action} onPress={() => regenerate(t)} disabled={busy}>

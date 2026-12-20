@@ -39,7 +39,7 @@ export default function Login() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-        <AuthHero image={require('../../../assets/destinations/lahore.jpg')} caption="BADSHAHI MOSQUE · LAHORE" />
+        <AuthHero startWith="lahore" />
 
         <View style={s.card}>
           <Text style={s.cardTitle}>Welcome back</Text>
@@ -79,7 +79,7 @@ export default function Login() {
           </View>
 
           <GoogleSignInButton onIdToken={loginWithGoogle} onError={setError} />
-          <FacebookSignInButton onAccessToken={loginWithFacebook} onError={setError} />
+          <FacebookSignInButton onAccessToken={loginWithFacebook} onError={setError} label="Continue with Facebook" />
         </View>
 
         <View style={s.footer}>

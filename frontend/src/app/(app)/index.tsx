@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
+import { View, Text, Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { INTERESTS, PACES } from '../../constants/interests';
@@ -9,6 +9,7 @@ import { fetchDestinations, DestinationSummary } from '../../services/destinatio
 import DestinationCard from '../../components/DestinationCard';
 import HomeSuggestions from '../../components/HomeSuggestions';
 import AssistantDock from '../../components/AssistantDock';
+import PhotoCarousel from '../../components/PhotoCarousel';
 import { colors, shadow } from '../../components/auth-styles';
 
 // A seeded city that has no hand-written card yet still gets a simple one.
@@ -21,6 +22,21 @@ export default function Home() {
   const { user, logout } = useAuth();
   const router = useRouter();
   const [live, setLive] = useState<Record<string, DestinationSummary>>({});
+    // pull down to refresh: city numbers are fetched again and the trips / suggestions lists reload
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    setRefreshKey((k) => k + 1);
+    try {
+      const rows = await fetchDestinations();
+      setLive(Object.fromEntries(rows.map((r) => [r.slug, r])));
+    } catch {
+      // the cards still show without the live numbers
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   // real counts and top picks from the seeded OSM places; refreshed when the screen gets focus
   // (for example after the user edits their interests). The cards still show without them.
@@ -48,7 +64,7 @@ export default function Home() {
   const ranked = all
     .map((d) => ({ d, match: d.tags.filter((t) => user.interests.includes(t)).length, live: live[d.slug] }))
     .sort((a, b) => (b.live?.forYou ?? -1) - (a.live?.forYou ?? -1) || b.match - a.match);
-  const featured = ranked.find((r) => r.d.image)?.d ?? DESTINATIONS[1];
+  const heroCities = ranked.filter((r) => r.d.image);
 
   const actions = [
     { icon: '🗺️', label: 'Plan a trip', to: '/plan-trip' },
@@ -60,32 +76,56 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView style={s.screen} contentContainerStyle={s.content}>
+            <ScrollView
+        style={s.screen}
+        contentContainerStyle={s.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#0f766e"]} tintColor="#0f766e" />}
+      >
         {/* Photo hero: the city that fits this user best */}
-        <ImageBackground resizeMode="cover" source={featured.image!} style={s.hero} imageStyle={s.heroImage}>
-          <View style={s.heroShade}>
-            <View style={s.topBar}>
-              <View style={s.brandRow}>
-                <View style={s.logo}><Text style={{ fontSize: 18 }}>🧭</Text></View>
-                <Text style={s.brand}>TripMate</Text>
+                {/* Photo hero: a swipeable slider of the cities, best match for this user first */}
+        <PhotoCarousel
+          style={s.hero}
+          height={360}
+          dotsBottom={44}
+          slides={heroCities.map(({ d, live: l }) => ({
+            key: d.slug,
+            image: d.image!,
+            content: (
+              <View style={s.slide}>
+                {!!l?.forYou && (
+                  <View style={s.forYouChip}>
+                    <Text style={s.forYouText}>★ {l.forYou} places for you</Text>
+                  </View>
+                )}
+                <Text style={s.cityName}>{d.name}</Text>
+                <Text style={s.cityMeta}>{d.landmark ? `${d.landmark}  ·  ` : ''}{d.region}</Text>
+                <Pressable
+                  style={({ pressed }) => [s.heroCta, pressed && { opacity: 0.9 }]}
+                  onPress={() => router.push(`/destination/${d.slug}` as any)}
+                >
+                  <Text style={s.heroCtaText}>Explore {d.name} ›</Text>
+                </Pressable>
               </View>
-              <Pressable onPress={logout} style={s.signOut} accessibilityRole="button">
-                <Text style={s.signOutText}>Sign out</Text>
-              </Pressable>
+            ),
+          }))}
+          overlay={
+            <View pointerEvents="box-none" style={s.heroTop}>
+              <View pointerEvents="box-none" style={s.topBar}>
+                <View pointerEvents="none" style={s.brandRow}>
+                  <View style={s.logo}><Text style={{ fontSize: 18 }}>🧭</Text></View>
+                  <Text style={s.brand}>TripMate</Text>
+                </View>
+                <Pressable onPress={logout} style={s.signOut} accessibilityRole="button">
+                  <Text style={s.signOutText}>Sign out</Text>
+                </Pressable>
+              </View>
+              <View pointerEvents="none">
+                <Text style={s.hello}>Hi {firstName} 👋</Text>
+                <Text style={s.heroTitle}>Where to next?</Text>
+              </View>
             </View>
-
-            <View>
-              <Text style={s.hello}>Hi {firstName} 👋</Text>
-              <Text style={s.heroTitle}>Where to next?</Text>
-              <Pressable
-                style={({ pressed }) => [s.heroCta, pressed && { opacity: 0.9 }]}
-                onPress={() => router.push(`/destination/${featured.slug}` as any)}
-              >
-                <Text style={s.heroCtaText}>Explore {featured.name} ›</Text>
-              </Pressable>
-            </View>
-          </View>
-        </ImageBackground>
+          }
+        />
 
         {/* Quick actions */}
         <View style={s.actions}>
@@ -148,7 +188,7 @@ export default function Home() {
         </ScrollView>
 
         {/* Travel companions */}
-        <HomeSuggestions />
+        <HomeSuggestions key={`sug-${refreshKey}`} />
 
         {/* Your trips */}
         <View style={s.tripsHead}>
@@ -158,7 +198,7 @@ export default function Home() {
           </Pressable>
         </View>
         <View style={{ paddingHorizontal: 20 }}>
-          <TripsSection />
+          <TripsSection key={`trips-${refreshKey}`} />
         </View>
       </ScrollView>
 
@@ -172,18 +212,22 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingBottom: 96, width: '100%', maxWidth: 900, alignSelf: 'center' },
 
-  hero: { height: 340, marginHorizontal: 12, marginTop: 12, borderRadius: 28, overflow: 'hidden' },
-  heroImage: { width: '100%', height: '100%' },
-  heroShade: { flex: 1, backgroundColor: 'rgba(15,23,42,0.42)', padding: 20, paddingTop: 36, paddingBottom: 48, justifyContent: 'space-between' },
+    hero: { marginHorizontal: 12, marginTop: 12, borderRadius: 28 },
+  heroTop: { padding: 20, paddingTop: 30 },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center' },
   brand: { fontSize: 20, fontWeight: '800', color: '#fff' },
   signOut: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
   signOutText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  hello: { color: 'rgba(255,255,255,0.9)', fontSize: 16, fontWeight: '600' },
-  heroTitle: { color: '#fff', fontSize: 34, fontWeight: '800', marginTop: 2 },
-  heroCta: { alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14 },
+  hello: { color: 'rgba(255,255,255,0.9)', fontSize: 16, fontWeight: '600', marginTop: 22 },
+  heroTitle: { color: '#fff', fontSize: 32, fontWeight: '800', marginTop: 2 },
+  slide: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 20, paddingBottom: 64 },
+  forYouChip: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginBottom: 6 },
+  forYouText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  cityName: { color: '#fff', fontSize: 26, fontWeight: '800' },
+  cityMeta: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600', marginTop: 2 },
+  heroCta: { alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, marginTop: 12 },
   heroCtaText: { color: colors.text, fontWeight: '800' },
 
   actions: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, marginTop: -30 },

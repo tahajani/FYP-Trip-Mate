@@ -9,6 +9,10 @@ export type TripPlace = {
   score?: number;
   matched?: string[]; // which of the user's chosen interests this place fits
   source?: string;
+  // group trips only: whose turn it was and how much each member likes the place
+  selectedFor?: string | null;
+  memberScores?: { userId: string; score: number }[];
+  reason?: string;
 };
 
 export type TripDay = {
@@ -30,6 +34,8 @@ export type Trip = {
   days: TripDay[];
   travelTimeSource?: 'osrm' | 'haversine';
   warnings?: string[];
+  regionSlug?: string;
+  satisfaction?: { userId: string; avgScore: number }[]; // group trips: how much the plan fits each member
 };
 
 export type SearchResult = {

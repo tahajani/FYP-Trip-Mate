@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import api from '../../../services/api';
 import LeafletMap from '../../../components/LeafletMap';
@@ -9,14 +9,18 @@ import { useDayRoutes } from '../../../hooks/useDayRoutes';
 import { SearchResult, Trip, TripDay, TripPlace } from '../../../types/trip';
 import { formatDay, formatShort } from '../../../utils/dates';
 import { categoryLabel } from '../../../utils/labels';
+import { cityImage } from '../../../constants/destinations';
+import { FairnessCard, PlaceWhy, ScoreLegend, useGroupNames } from '../../../components/GroupWhy';
 
 const DAY_COLORS = ['#0f766e', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2', '#ca8a04'];
 const colorOf = (day: number) => DAY_COLORS[(day - 1) % DAY_COLORS.length];
 const ISLAMABAD = { lat: 33.6844, lon: 73.0479 }; // only used if the trip has no places at all
 
 export default function ItineraryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // ?edit=1 opens the trip straight in edit mode (the Edit button of a group trip uses it)
+  const { id, edit: editParam } = useLocalSearchParams<{ id: string; edit?: string }>();
   const router = useRouter();
+  const [editing, setEditing] = useState(editParam === '1');
 
   const [trip, setTrip] = useState<Trip | null>(null);
   const [days, setDays] = useState<TripDay[]>([]);
@@ -28,21 +32,41 @@ export default function ItineraryScreen() {
   const [editWarnings, setEditWarnings] = useState<string[]>([]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
+    const [memberNames, setMemberNames] = useState<Record<string, string>>({});
+  const nameOf = useGroupNames(trip?.groupId ? String(trip.groupId) : null, memberNames);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await api.get(`/itineraries/${id}`);
-        setTrip(data);
-        setDays(data.days);
-        setSel(data.days[0]?.day ?? 1);
-      } catch (e: any) {
-        setError(e?.response?.data?.message ?? 'Could not load the itinerary');
-      } finally {
-        setLoading(false);
-      }
-    })();
+    // first = true on the first load (it also picks the first day); pull-to-refresh keeps the chosen day
+  const load = useCallback(async (first: boolean) => {
+    try {
+      setError(null);
+      const { data } = await api.get(`/itineraries/${id}`);
+      setTrip(data);
+      setMemberNames(data.memberNames ?? {});
+      setDays(data.days);
+      setSel((cur) => (first || (cur !== 'all' && !data.days.some((d: TripDay) => d.day === cur)) ? data.days[0]?.day ?? 1 : cur));
+    } catch (e: any) {
+      setError(e?.response?.data?.message ?? 'Could not load the itinerary');
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => { load(true); }, [load]);
+
+  // pull down to refresh: loads the saved trip again (for example after another member changed it).
+  // Unsaved edits are kept: the user has to save or undo them first.
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    if (dirty) {
+      setError('Save your changes first, then pull down to refresh.');
+      return;
+    }
+    setRefreshing(true);
+    setEditWarnings([]);
+    setOpenKey(null);
+    await load(false);
+    setRefreshing(false);
+  };
 
   // ---- day adjustment (local edits, saved with the Save button) ----
   const edit = (fn: (d: TripDay[]) => void) => {
@@ -208,22 +232,73 @@ export default function ItineraryScreen() {
   if (loading) return <ActivityIndicator style={{ marginTop: 80 }} />;
   if (!trip) return <Text style={s.error}>{error ?? 'Itinerary not found'}</Text>;
 
-  const editable = sel !== 'all';
+  // the move / remove / add / best order / regenerate tools are shown only in edit mode, on one day
+  const editable = editing && sel !== 'all';
+  const isGroupTrip = trip.type === 'group';
+  const cityTitle = trip.regionSlug ? trip.regionSlug.charAt(0).toUpperCase() + trip.regionSlug.slice(1) : 'Your trip';
+  const heroImg = cityImage(trip.regionSlug);
+  const heroInner = (
+    <View style={s.heroShade}>
+      <View style={s.heroTop}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={s.heroBack}>
+          <Text style={s.heroBackText}>←</Text>
+        </Pressable>
+        <Text style={[s.typeTag, isGroupTrip ? s.typeGroup : s.typeSolo]}>{isGroupTrip ? '👥 Group trip' : '🧍 Solo trip'}</Text>
+      </View>
+      <View>
+        <Text style={s.heroCity}>{cityTitle}</Text>
+        {trip.startDate && trip.endDate && (
+          <Text style={s.heroDates}>{formatDay(trip.startDate)} – {formatDay(trip.endDate)} · {days.length} days</Text>
+        )}
+      </View>
+    </View>
+  );
+  const finishEditing = () => {
+    if (dirty) save();
+    setEditing(false);
+    setOpenKey(null);
+    setShowSearch(false);
+  };
   const visibleDays = sel === 'all' ? days : days.filter((d) => d.day === sel);
   // "estimated" is shown in the travel banner below, the other saved warnings (coverage, dropped, moved) as a list
   const savedWarnings = (trip.warnings ?? []).filter((w) => !/estimated from straight-line/i.test(w));
 
   return (
-    <ScrollView contentContainerStyle={s.container}>
-      <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-        <Text style={s.link}>← Back</Text>
-      </Pressable>
-      <Text style={s.title}>Your itinerary</Text>
-      {trip.startDate && trip.endDate && (
-        <Text style={s.dates}>
-          {formatDay(trip.startDate)} – {formatDay(trip.endDate)} · {days.length} days
-        </Text>
+        <ScrollView
+      contentContainerStyle={s.container}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#0f766e"]} tintColor="#0f766e" />}
+    >
+      {heroImg ? (
+        <ImageBackground source={heroImg} resizeMode="cover" style={s.hero} imageStyle={{ width: '100%', height: '100%' }}>{heroInner}</ImageBackground>
+      ) : (
+        <View style={[s.hero, { backgroundColor: '#134e4a' }]}>{heroInner}</View>
       )}
+
+      {/* view / edit switch */}
+      {editing ? (
+        <View style={s.editBar}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.editTitle}>✎ Edit mode</Text>
+            <Text style={s.editSub}>Pick a day, tap a place to move or remove it.</Text>
+          </View>
+          <Pressable style={s.doneBtn} onPress={finishEditing} disabled={saving}>
+            <Text style={s.doneText}>{dirty ? 'Save & done' : 'Done'}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          style={s.editBtn}
+          onPress={() => {
+            setEditing(true);
+            if (sel === 'all') setSel(days[0]?.day ?? 1);
+          }}
+        >
+          <Text style={s.editBtnText}>✎ Edit trip</Text>
+        </Pressable>
+      )}
+
+      {/* group trip: is the plan fair for every member */}
+      {isGroupTrip && <FairnessCard satisfaction={trip.satisfaction} nameOf={nameOf} />}
 
       <LeafletMap markers={markers} routes={routeLines} height={280} />
       {shownWithRoute.length === 0 ? (
@@ -314,7 +389,7 @@ export default function ItineraryScreen() {
 
             {editable && day.places.length >= 3 && (
               <Pressable style={[s.act, { alignSelf: 'flex-start', marginTop: 8 }]} onPress={() => optimize(day.day)} disabled={saving || dirty}>
-                <Text style={s.actText}>⇅ Best order (shortest travel){dirty ? ' (save first)' : ''}</Text>
+                <Text style={s.actText}>⇅ Best order · shortest drive{dirty ? ' (save first)' : ''}</Text>
               </Pressable>
             )}
             {orderNote && <Text style={[s.hint, { color: '#15803d' }]}>{orderNote}</Text>}
@@ -347,6 +422,7 @@ export default function ItineraryScreen() {
                           ? ` · ${routeOf(day)!.legs[i - 1].km.toFixed(1)} km ${routeOf(day)!.source === 'osrm' ? 'by road' : '(estimated)'}`
                           : ''}
                       </Text>
+                      {isGroupTrip ? null : (
                       <View style={s.pills}>
                         {matched.map((c) => (
                           <Text key={c} style={[s.pill, s.pillMatch]}>
@@ -358,6 +434,8 @@ export default function ItineraryScreen() {
                           <Text style={[s.pill, s.pillWarn]}>Outside your interests</Text>
                         )}
                       </View>
+                      )}
+                      {isGroupTrip && <PlaceWhy place={p} nameOf={nameOf} />}
                     </View>
                     {editable && <Text style={s.more}>{open ? '▲' : '▼'}</Text>}
                   </Pressable>
@@ -420,8 +498,10 @@ export default function ItineraryScreen() {
           )}
         </>
       ) : (
-        <Text style={[s.hint, { marginTop: 16 }]}>Choose a day to edit it.</Text>
+        <Text style={[s.hint, { marginTop: 16 }]}>{editing ? 'Choose a day to edit it.' : 'Tap Edit trip to change the plan.'}</Text>
       )}
+
+      {isGroupTrip && <ScoreLegend />}
 
       {savedWarnings.length > 0 && (
         <View style={s.notes}>
@@ -450,7 +530,27 @@ export default function ItineraryScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { padding: 20, paddingTop: 48, paddingBottom: 60, backgroundColor: '#f8fafc', flexGrow: 1 },
+  container: { padding: 20, paddingTop: 20, paddingBottom: 60, backgroundColor: '#f7f6f2', flexGrow: 1, width: '100%', maxWidth: 860, alignSelf: 'center' },
+  hero: { height: 200, borderRadius: 24, overflow: 'hidden', marginTop: 24, marginBottom: 14 },
+  heroShade: { flex: 1, padding: 16, justifyContent: 'space-between', backgroundColor: 'rgba(15,23,42,0.4)' },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  heroBack: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' },
+  heroBackText: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
+  typeTag: { fontWeight: '800', fontSize: 12.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, overflow: 'hidden' },
+  typeSolo: { backgroundColor: '#ccfbf1', color: '#115e59' },
+  typeGroup: { backgroundColor: '#ede9fe', color: '#6d28d9' },
+  heroCity: { color: '#fff', fontSize: 30, fontWeight: '800' },
+  heroDates: { color: 'rgba(255,255,255,0.9)', fontWeight: '600', marginTop: 2 },
+  editBtn: { alignSelf: 'flex-start', backgroundColor: '#0f172a', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, marginBottom: 12 },
+  editBtnText: { color: '#fff', fontWeight: '800' },
+  editBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#ecfeff', borderRadius: 16,
+    borderWidth: 1, borderColor: '#a5f3fc', padding: 12, marginBottom: 12,
+  },
+  editTitle: { fontWeight: '800', color: '#0e7490' },
+  editSub: { color: '#155e75', fontSize: 12.5, marginTop: 2 },
+  doneBtn: { backgroundColor: '#0f766e', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
+  doneText: { color: '#fff', fontWeight: '800' },
   link: { color: '#0f766e', fontWeight: '600' },
   title: { fontSize: 26, fontWeight: '800', color: '#0f172a', marginTop: 12 },
   dates: { color: '#475569', fontWeight: '600', marginTop: 4, marginBottom: 12 },
@@ -469,7 +569,7 @@ const s = StyleSheet.create({
   dayTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
   dayTotal: { fontWeight: '700', color: '#475569' },
   bar: { height: 6, borderRadius: 3, backgroundColor: '#e2e8f0', marginTop: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 12, marginTop: 10, borderWidth: 1, borderColor: '#e2e8f0' },
+  card: { backgroundColor: '#fff', borderRadius: 16, marginTop: 10, borderWidth: 1, borderColor: '#e7e5e4', paddingBottom: 2 },
   cardRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#fff', fontWeight: '800', fontSize: 12 },

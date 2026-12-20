@@ -7,10 +7,12 @@ import { Link } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import AuthField from '../../components/AuthField';
 import AuthHero from '../../components/AuthHero';
+import GoogleSignInButton from '../../components/GoogleSignInButton';
+import FacebookSignInButton from '../../components/FacebookSignInButton';
 import { authStyles as s } from '../../components/auth-styles';
 
 export default function Register() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle, loginWithFacebook } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +43,7 @@ export default function Register() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-        <AuthHero image={require('../../../assets/destinations/karachi.jpg')} caption="MAZAR-E-QUAID · KARACHI" />
+        <AuthHero startWith="karachi" title="Plan trips with the right people" />
 
         <View style={s.card}>
           <Text style={s.cardTitle}>Create your account</Text>
@@ -79,6 +81,16 @@ export default function Register() {
           >
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Create account</Text>}
           </Pressable>
+
+          <View style={s.divider}>
+            <View style={s.dividerLine} />
+            <Text style={s.dividerText}>OR SIGN UP WITH</Text>
+            <View style={s.dividerLine} />
+          </View>
+
+          {/* Social sign up: the backend creates the account the first time these are used (same call as login). */}
+          <GoogleSignInButton onIdToken={loginWithGoogle} onError={setError} />
+          <FacebookSignInButton onAccessToken={loginWithFacebook} onError={setError} label="Sign up with Facebook" />
         </View>
 
         <View style={s.footer}>

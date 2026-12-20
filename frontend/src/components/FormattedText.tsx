@@ -24,6 +24,11 @@ export function stripMarks(t: string): string {
     .replace(/(^|[\s(])\*(\S[^*]*?\S|\S)\*(?=[\s).,!?:;]|$)/g, '$1$2')
     .replace(/`+/g, '')
     .replace(/^>\s?/, '')
+    .replace(/~~/g, '')
+    .replace(/(^|\s)_([^_\s][^_]*?)_(?=[\s.,!?:;)]|$)/g, '$1$2')
+    // any "*" still left, except a multiplication like 5*3
+    .replace(/\*+/g, (m, i: number, s: string) => (/\d\s*$/.test(s.slice(0, i)) && /^\s*\d/.test(s.slice(i + m.length)) ? m : ''))
+    .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
